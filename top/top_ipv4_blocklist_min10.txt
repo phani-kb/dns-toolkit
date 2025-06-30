@@ -1,0 +1,15 @@
+# dns-toolkit 1.0.5
+# File name: top_ipv4_blocklist_min10.txt
+# Last Updated: 20270102_165014
+# Format: Top IPv4 blocklist (minimum 10 sources)
+# Count: 6
+# Project: https://github.com/phani-kb/dns-toolkit
+# License: GPL-3.0
+# Issues:  https://github.com/phani-kb/dns-toolkit/issues
+###
+2.57.121.112
+136.228.161.66
+190.129.122.185
+202.51.214.99
+220.80.223.144
+93.123.109.181
