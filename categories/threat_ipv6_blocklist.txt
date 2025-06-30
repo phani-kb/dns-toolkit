@@ -1,0 +1,57 @@
+# dns-toolkit 1.0.5
+# File name: threat_ipv6_blocklist.txt
+# Last Updated: 20261226_020502
+# Format: Consolidated Categories IPv6 blocklist
+# Count: 44 (original: 44)
+# Files:
+# This blocklist list was consolidated from 2 source file(s):
+#   - MyIP_MS_Blocklist ipv6_htaccess: 7 
+#   - Sentinel_Greylist ipv6_find    : 37
+# Project: https://github.com/phani-kb/dns-toolkit
+# License: GPL-3.0
+# Issues:  https://github.com/phani-kb/dns-toolkit/issues
+###
+2001:19f0:ac01:1ad7:5400:6ff:fe72:b8f2
+2001:470:1:332::148
+2001:470:1:332::19
+2001:470:1:c84::12
+2001:470:1:c84::17
+2001:470:1:c84::22
+2001:470:1:c84::23
+2001:470:1:fb5::160
+2001:470:1:fb5::180
+2001:470:1:fb5::1e0
+2001:470:1:fb5::200
+2001:470:1:fb5::220
+2001:470:1:fb5::280
+2001:470:1:fb5::2a0
+2001:470:1:fb5::2c0
+2600:1f28:365:80b0:5746:99e2:41c6:73d7
+2600:1f28:365:80b0:687d:4f8a:76ee:53b0
+2600:1f28:365:80b0:ae6d:6c23:91a7:fc22
+2600:1f28:365:80b0:d54b:ae1f:58bd:3f66
+2600:1f28:365:80b0:dd5a:9b53:5a4c:5e9e
+2600:1f28:365:80b0:e22:2a81:3fc7:d534
+2602:f71d:200::10
+2602:f71d:200::20
+2602:f71d:400::30
+2604:a880:4:1d0::294:3000
+2604:a880:4:1d0::2b5:8000
+2604:a880:4:1d0::2b8:0
+2607:f1c0:f05a:600:0:a920:ba2c:20e8
+2607:f1c0:f05c:7600:0:8eb4:9c20:72f
+2607:f1c0:f098:6900:0:29ad:751e:ec5
+2607:ff10:c8:594::5
+2607:ff10:c8:594::8
+2607:ff10:c8:594::d
+2620:24:c040:4::288
+2620:24:c040:4::2c8
+2620:24:c040:4::2e8
+2620:24:c040:4::308
+2620:24:c040:4::368
+2a00:da00:f45c:5f00:0:7ab9:20ea:2810
+2a0a:20c0:f001:307::4
+2a0a:20c0:f001:308::4
+2a0a:20c0:f001:3609:ae1f:6bff:fec9:6030
+2a10:1fc0:1:136e::1
+2c0e:6040:27f:d991:2916:c5a9:2f81:91c8
