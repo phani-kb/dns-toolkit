@@ -51,13 +51,13 @@ func (r *EntriesRepo) ReplaceSourceData(
 	}
 
 	return r.db.InTransaction(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.Exec("DELETE FROM "+constants.TableEntryCategories+" WHERE source_id = ?", sourceID); err != nil {
+		if _, err := tx.Exec("delete from "+constants.TableEntryCategories+" WHERE source_id = ?", sourceID); err != nil {
 			return fmt.Errorf("clearing entry categories for source %d: %w", sourceID, err)
 		}
-		if _, err := tx.Exec("DELETE FROM "+constants.TableEntryGroups+" WHERE source_id = ?", sourceID); err != nil {
+		if _, err := tx.Exec("delete from "+constants.TableEntryGroups+" WHERE source_id = ?", sourceID); err != nil {
 			return fmt.Errorf("clearing entry groups for source %d: %w", sourceID, err)
 		}
-		if _, err := tx.Exec("DELETE FROM "+constants.TableEntries+" WHERE source_id = ?", sourceID); err != nil {
+		if _, err := tx.Exec("delete from "+constants.TableEntries+" WHERE source_id = ?", sourceID); err != nil {
 			return fmt.Errorf("clearing entries for source %d: %w", sourceID, err)
 		}
 
@@ -89,7 +89,7 @@ func insertEntryRowsBatch(ctx context.Context, tx *sql.Tx, sourceID int64, rows 
 		batch := rows[i:end]
 
 		var query strings.Builder
-		query.WriteString("INSERT OR IGNORE INTO ")
+		query.WriteString("insert or ignore into ")
 		query.WriteString(constants.TableEntries)
 		query.WriteString(
 			" (source_id, entry, generic_source_type, actual_source_type, list_type, valid, must_consider) VALUES ",
@@ -147,7 +147,7 @@ func insertFourColBatch(
 		batch := rows[i:end]
 
 		var query strings.Builder
-		query.WriteString("INSERT OR IGNORE INTO ")
+		query.WriteString("insert or ignore into ")
 		query.WriteString(table)
 		query.WriteString(" (")
 		query.WriteString(columns)
@@ -208,12 +208,12 @@ type AllEntryCountRow struct {
 
 func (r *EntriesRepo) GetAllEntryCounts(_ context.Context) ([]AllEntryCountRow, error) {
 	query := `
-		SELECT
+		select
 			e.entry,
 			e.generic_source_type,
-			COUNT(DISTINCT CASE WHEN e.list_type = 'blocklist' THEN s.name END) AS block_count,
-			COUNT(DISTINCT CASE WHEN e.list_type = 'allowlist' THEN s.name END) AS allow_count
-		FROM ` + constants.TableEntries + ` e
+			count(distinct case when e.list_type = 'blocklist' then s.name end) as block_count,
+			count(distinct case when e.list_type = 'allowlist' then s.name end) as allow_count
+		from ` + constants.TableEntries + ` e
 		JOIN ` + constants.TableSources + ` s ON s.id = e.source_id
 		WHERE e.valid = 1
 			AND s.disabled = 0
@@ -249,8 +249,8 @@ func (r *EntriesRepo) GetSourcesForEntry(
 	entry, genericSourceType string,
 ) (blockSources, allowSources []string, err error) {
 	query := `
-		SELECT s.name, e.list_type
-		FROM ` + constants.TableEntries + ` e
+		select s.name, e.list_type
+		from ` + constants.TableEntries + ` e
 		JOIN ` + constants.TableSources + ` s ON s.id = e.source_id
 		WHERE e.entry = ?
 			AND e.generic_source_type = ?
@@ -355,14 +355,14 @@ func (r *EntriesRepo) GetEntriesForGeneralConsolidation(
 	listType string,
 ) ([]ConsolidationEntry, error) {
 	query := `
-		SELECT DISTINCT
+		select distinct
 			e.entry,
 			e.generic_source_type,
 			e.actual_source_type,
 			e.list_type,
 			e.must_consider,
 			s.name
-		FROM ` + constants.TableEntries + ` e
+		from ` + constants.TableEntries + ` e
 		JOIN ` + constants.TableSources + ` s ON s.id = e.source_id
 		WHERE e.generic_source_type = ?
 			AND e.list_type = ?
@@ -405,14 +405,14 @@ func (r *EntriesRepo) GetInvalidEntriesForGeneralConsolidation(
 	listType string,
 ) ([]ConsolidationEntry, error) {
 	query := `
-		SELECT DISTINCT
+		select distinct
 			e.entry,
 			e.generic_source_type,
 			e.actual_source_type,
 			e.list_type,
 			e.must_consider,
 			s.name
-		FROM ` + constants.TableEntries + ` e
+		from ` + constants.TableEntries + ` e
 		JOIN ` + constants.TableSources + ` s ON s.id = e.source_id
 		WHERE e.generic_source_type = ?
 			AND e.list_type = ?
@@ -451,8 +451,8 @@ func (r *EntriesRepo) GetInvalidEntriesForGeneralConsolidation(
 // GetGenericSourceTypes returns unique generic source types from entries.
 func (r *EntriesRepo) GetGenericSourceTypes(_ context.Context) ([]string, error) {
 	query := `
-		SELECT DISTINCT e.generic_source_type
-		FROM ` + constants.TableEntries + ` e
+		select distinct e.generic_source_type
+		from ` + constants.TableEntries + ` e
 		JOIN ` + constants.TableSources + ` s ON s.id = e.source_id
 		WHERE s.disabled = 0
 			AND e.valid = 1
@@ -511,6 +511,7 @@ func (r *EntriesRepo) DropSecondaryIndexes(ctx context.Context) error {
 }
 
 func (r *EntriesRepo) RecreateSecondaryIndexes(ctx context.Context) error {
+	ctx = context.WithoutCancel(ctx) // so indexes are always there
 	for _, idx := range entrySecondaryIndexes {
 		if _, err := r.db.writeConn.ExecContext(ctx, idx.ddl); err != nil {
 			return fmt.Errorf("creating %s: %w", idx.name, err)
@@ -523,7 +524,7 @@ func (r *EntriesRepo) RecreateSecondaryIndexes(ctx context.Context) error {
 func (r *EntriesRepo) CountEntriesForSource(ctx context.Context, sourceID int64) (int64, error) {
 	var n int64
 	err := r.db.readConn.QueryRowContext(ctx,
-		"SELECT COUNT(1) FROM "+constants.TableEntries+" WHERE source_id = ?",
+		"select count(1) from "+constants.TableEntries+" WHERE source_id = ?",
 		sourceID,
 	).Scan(&n)
 	if err != nil {
