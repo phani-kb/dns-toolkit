@@ -9,15 +9,10 @@ dns_toolkit:
   folders:
     download: data/download
     processed: data/processed
-    consolidated: data/consolidated
     summary: data
-    top: data/top
-    consolidated_groups: data/consolidated_groups
-    consolidated_categories: data/consolidated_categories
     archive: data/archive
     output: data/output
     backup: data/backup
-    profiles: data/profiles
   source_files:
     - data/config/sources_domain_bl.json
     - data/config/sources_domain_al.json

@@ -46,20 +46,10 @@ func validateAndSetDirs() {
 	mappings := []dirMapping{
 		{&folders.Download, &constants.DownloadDir, filepath.Join("data", "download")},
 		{&folders.Processed, &constants.ProcessedDir, filepath.Join("data", "processed")},
-		{&folders.Consolidated, &constants.ConsolidatedDir, filepath.Join("data", "consolidated")},
-		{&folders.ConsolidatedGroups, &constants.ConsolidatedGroupsDir, filepath.Join("data", "consolidated_groups")},
-		{
-			&folders.ConsolidatedCategories,
-			&constants.ConsolidatedCategoriesDir,
-			filepath.Join("data", "consolidated_categories"),
-		},
 		{&folders.Summary, &constants.SummaryDir, "data"},
-		{&folders.Overlap, &constants.OverlapDir, filepath.Join("data", "overlap")},
-		{&folders.Top, &constants.TopDir, filepath.Join("data", "top")},
 		{&folders.Archive, &constants.ArchiveDir, filepath.Join("data", "archive")},
 		{&folders.Backup, &constants.BackupDir, filepath.Join("data", "backup")},
 		{&folders.Output, &constants.OutputDir, filepath.Join("data", "output")},
-		{&folders.Profiles, &constants.ProfilesDir, filepath.Join("data", "profiles")},
 	}
 
 	for _, m := range mappings {

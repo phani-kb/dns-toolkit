@@ -111,19 +111,13 @@ func validateSourceFile(sourceFile string) error {
 }
 
 type FoldersConfig struct {
-	Download               string `yaml:"download"`
-	Processed              string `yaml:"processed"`
-	Consolidated           string `yaml:"consolidated"`
-	Summary                string `yaml:"summary"`
-	Overlap                string `yaml:"overlap"`
-	Top                    string `yaml:"top"`
-	ConsolidatedGroups     string `yaml:"consolidated_groups"`
-	ConsolidatedCategories string `yaml:"consolidated_categories"`
-	Archive                string `yaml:"archive"`
-	Output                 string `yaml:"output"`
-	Summaries              string `yaml:"summaries"`
-	Backup                 string `yaml:"backup"`
-	Profiles               string `yaml:"profiles"`
+	Download  string `yaml:"download"`
+	Processed string `yaml:"processed"`
+	Summary   string `yaml:"summary"`
+	Archive   string `yaml:"archive"`
+	Output    string `yaml:"output"`
+	Summaries string `yaml:"summaries"`
+	Backup    string `yaml:"backup"`
 }
 
 type AppConfig struct { // nolint: govet

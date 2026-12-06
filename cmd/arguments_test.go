@@ -36,15 +36,12 @@ func TestCommandArguments(t *testing.T) {
 		},
 		DNSToolkit: config.DNSToolkitConfig{
 			Folders: config.FoldersConfig{
-				Download:     "testdata/download",
-				Processed:    "testdata/processed",
-				Consolidated: "testdata/consolidated",
-				Summary:      "testdata/summary",
-				Overlap:      "testdata/overlap",
-				Top:          "testdata/top",
-				Archive:      "testdata/archive",
-				Output:       "testdata/output",
-				Backup:       "testdata/backup",
+				Download:  "testdata/download",
+				Processed: "testdata/processed",
+				Summary:   "testdata/summary",
+				Archive:   "testdata/archive",
+				Output:    "testdata/output",
+				Backup:    "testdata/backup",
 			},
 		},
 	}

@@ -48,23 +48,17 @@ const (
 
 // Default directories for various operations
 var (
-	DownloadDir               = "data/download"
-	ProcessedDir              = "data/processed"
-	ConsolidatedDir           = "data/consolidated"
-	ConsolidatedGroupsDir     = "data/consolidated_groups"
-	ConsolidatedCategoriesDir = "data/consolidated_categories"
-	SummaryDir                = "data"
-	OverlapDir                = "data/overlap"
-	TopDir                    = "data/top"
-	ArchiveDir                = "data/archive"
-	BackupDir                 = "data/backup"
-	OutputDir                 = "data/output"
-	ProfilesDir               = "data/profiles"
-	OutputGroupsDir           = OutputDir + "/groups"
-	OutputCategoriesDir       = OutputDir + "/categories"
-	OutputIgnoredDir          = OutputDir + "/ignored"
-	OutputTopDir              = OutputDir + "/top"
-	OutputSummariesDir        = OutputDir + "/summaries"
+	DownloadDir         = "data/download"
+	ProcessedDir        = "data/processed"
+	SummaryDir          = "data"
+	ArchiveDir          = "data/archive"
+	BackupDir           = "data/backup"
+	OutputDir           = "data/output"
+	OutputGroupsDir     = OutputDir + "/groups"
+	OutputCategoriesDir = OutputDir + "/categories"
+	OutputIgnoredDir    = OutputDir + "/ignored"
+	OutputTopDir        = OutputDir + "/top"
+	OutputSummariesDir  = OutputDir + "/summaries"
 )
 
 // Folders - Map of folder names to their respective directories
@@ -77,23 +71,17 @@ func dataPath(parts ...string) string {
 
 func RefreshDerivedPaths() {
 	Folders = map[string]string{
-		"download":                DownloadDir,
-		"processed":               ProcessedDir,
-		"consolidated":            ConsolidatedDir,
-		"consolidated_groups":     ConsolidatedGroupsDir,
-		"consolidated_categories": ConsolidatedCategoriesDir,
-		"summary":                 SummaryDir,
-		"overlap":                 OverlapDir,
-		"top":                     TopDir,
-		"archive":                 ArchiveDir,
-		"backup":                  BackupDir,
-		"output":                  OutputDir,
-		"profiles":                ProfilesDir,
-		"output_ignored":          OutputIgnoredDir,
-		"output_groups":           OutputGroupsDir,
-		"output_categories":       OutputCategoriesDir,
-		"output_top":              OutputTopDir,
-		"output_summaries":        OutputSummariesDir,
+		"download":          DownloadDir,
+		"processed":         ProcessedDir,
+		"summary":           SummaryDir,
+		"archive":           ArchiveDir,
+		"backup":            BackupDir,
+		"output":            OutputDir,
+		"output_ignored":    OutputIgnoredDir,
+		"output_groups":     OutputGroupsDir,
+		"output_categories": OutputCategoriesDir,
+		"output_top":        OutputTopDir,
+		"output_summaries":  OutputSummariesDir,
 	}
 
 	AllowlistFilesMap = map[string]string{
@@ -123,18 +111,6 @@ func RefreshDerivedPaths() {
 		},
 	}
 
-	SummaryTypesDirMap = map[string]string{
-		SummaryTypeDownload:               DownloadDir,
-		SummaryTypeProcessed:              ProcessedDir,
-		SummaryTypeOverlap:                OverlapDir,
-		SummaryTypeConsolidated:           ConsolidatedDir,
-		SummaryTypeConsolidatedGroups:     ConsolidatedGroupsDir,
-		SummaryTypeConsolidatedCategories: ConsolidatedCategoriesDir,
-		SummaryTypeTop:                    TopDir,
-		SummaryTypeArchive:                ArchiveDir,
-		SummaryTypeOutput:                 OutputDir,
-	}
-
 	SummaryTypesOutputDirMap = map[string]string{
 		SummaryTypeConsolidated:           OutputDir,
 		SummaryTypeConsolidatedGroups:     OutputGroupsDir,
@@ -144,16 +120,10 @@ func RefreshDerivedPaths() {
 	}
 
 	ArchiveFoldersToSkipMap = map[string]bool{
-		DownloadDir:               true,
-		ProcessedDir:              true,
-		ConsolidatedDir:           true,
-		ConsolidatedGroupsDir:     true,
-		ConsolidatedCategoriesDir: true,
-		OverlapDir:                true,
-		TopDir:                    true,
-		ArchiveDir:                true,
-		BackupDir:                 true,
-		ProfilesDir:               true,
+		DownloadDir:  true,
+		ProcessedDir: true,
+		ArchiveDir:   true,
+		BackupDir:    true,
 	}
 }
 
@@ -604,9 +574,6 @@ var SummaryTypesWithTemplateMap = map[string]string{
 	SummaryTypeConsolidatedCategories: DefaultSummaryFiles[SummaryTypeConsolidatedCategories],
 	SummaryTypeTop:                    DefaultSummaryFiles[SummaryTypeTop],
 }
-
-// SummaryTypesDirMap maps summary types to their respective directories
-var SummaryTypesDirMap map[string]string
 
 // SummaryTypesOutputDirMap maps summary types to their output directories
 var SummaryTypesOutputDirMap map[string]string

@@ -11,12 +11,7 @@ dns_toolkit:
   folders:
     download: testdata/download
     processed: testdata/processed
-    consolidated: testdata/consolidated
     summary: testdata/summary
-    overlap: testdata/overlap
-    top: testdata/top
-    consolidated_groups: testdata/consolidated_groups
-    consolidated_categories: testdata/consolidated_categories
     archive: testdata/archive
     backup: testdata/backup
     output: testdata/output
