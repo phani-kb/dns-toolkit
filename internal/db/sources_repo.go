@@ -113,48 +113,6 @@ func (r *SourcesRepo) GetSourceByName(name string) (*SourceRow, error) {
 	return &s, nil
 }
 
-// UpsertSource inserts a source or updates it if it exists by name.
-// Returns the source ID.
-func (r *SourcesRepo) UpsertSource(s *SourceRow) (int64, error) {
-	result, err := r.db.writeConn.Exec(`
-		INSERT INTO `+constants.TableSources+` (name, url, url_per_category, url_per_group, frequency,
-			license, website, notes, type_count, count_to_consider, disabled,
-			skip_general_consolidation, skip_groups_consolidation, skip_categories_consolidation,
-			source_file, definition_checksum)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(name, source_file) DO UPDATE SET
-			url = excluded.url,
-			url_per_category = excluded.url_per_category,
-			url_per_group = excluded.url_per_group,
-			frequency = excluded.frequency,
-			license = excluded.license,
-			website = excluded.website,
-			notes = excluded.notes,
-			type_count = excluded.type_count,
-			count_to_consider = excluded.count_to_consider,
-			disabled = excluded.disabled,
-			skip_general_consolidation = excluded.skip_general_consolidation,
-			skip_groups_consolidation = excluded.skip_groups_consolidation,
-			skip_categories_consolidation = excluded.skip_categories_consolidation,
-			definition_checksum = excluded.definition_checksum`,
-		s.Name, s.URL, s.URLPerCategory, s.URLPerGroup, s.Frequency,
-		s.License, s.Website, s.Notes, s.TypeCount, s.CountToConsider,
-		boolToInt(s.Disabled),
-		boolToInt(s.SkipGeneralConsolidation),
-		boolToInt(s.SkipGroupsConsolidation),
-		boolToInt(s.SkipCategoriesConsolidation),
-		s.SourceFile, s.DefinitionChecksum)
-	if err != nil {
-		return 0, fmt.Errorf("upserting source %s: %w", s.Name, err)
-	}
-
-	sourceID, err := result.LastInsertId()
-	if err != nil {
-		return 0, fmt.Errorf("getting last insert ID for source %s: %w", s.Name, err)
-	}
-	return sourceID, nil
-}
-
 // ImportSource inserts or updates a source and all its related data.
 // Returns true if the source was updated (changed), false if unchanged.
 func (r *SourcesRepo) ImportSource(
@@ -514,17 +472,6 @@ func (r *SourcesRepo) GetEnabledSources() ([]SourceRow, error) {
 		sources = append(sources, s.toRow())
 	}
 	return sources, nil
-}
-
-func (r *SourcesRepo) GetSourceCount() (int, error) {
-	var count int
-	err := r.db.readConn.QueryRow("SELECT COUNT(*) FROM " + constants.TableSources).Scan(&count)
-	return count, err
-}
-
-func (r *SourcesRepo) ClearAllSources() error {
-	_, err := r.db.writeConn.Exec("DELETE FROM " + constants.TableSources)
-	return err
 }
 
 func computeSourceChecksum(source config.Source) string {
