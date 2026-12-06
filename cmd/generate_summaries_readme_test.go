@@ -8,15 +8,15 @@ import (
 	"time"
 
 	c "github.com/phani-kb/dns-toolkit/internal/common"
-	"github.com/phani-kb/dns-toolkit/internal/config"
 	"github.com/phani-kb/dns-toolkit/internal/constants"
+	"github.com/phani-kb/dns-toolkit/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestGenerateSummariesReadmeCmdRun(t *testing.T) {
 	oldLogger := Logger
-	Logger = config.CreateTestLogger()
+	Logger = utils.NewTestLogger()
 	defer func() { Logger = oldLogger }()
 
 	err := os.Setenv("DNS_TOOLKIT_TEST_MODE", "true")
@@ -65,7 +65,7 @@ func TestGenerateSummariesReadme(t *testing.T) {
 
 func TestCollectSummariesInfo(t *testing.T) {
 	oldLogger := Logger
-	Logger = config.CreateTestLogger()
+	Logger = utils.NewTestLogger()
 	defer func() { Logger = oldLogger }()
 
 	tempDir, err := os.MkdirTemp("", "summaries-info-test")

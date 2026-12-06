@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/phani-kb/dns-toolkit/internal/config"
 	"github.com/phani-kb/dns-toolkit/internal/utils"
 	"github.com/stretchr/testify/assert"
 )
@@ -20,7 +19,7 @@ func TestValidateConfig(t *testing.T) {
 	}
 
 	oldLogger := Logger
-	Logger = config.CreateTestLogger()
+	Logger = utils.NewTestLogger()
 	defer func() {
 		Logger = oldLogger
 		err := os.Unsetenv("DNS_TOOLKIT_TEST_MODE")

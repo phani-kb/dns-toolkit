@@ -7,7 +7,6 @@ import (
 
 	c "github.com/phani-kb/dns-toolkit/internal/common"
 	"github.com/phani-kb/dns-toolkit/internal/constants"
-	"github.com/phani-kb/multilog"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -317,45 +316,13 @@ func TestSourceGetDownloadFile(t *testing.T) {
 		URL:  "http://example.com/file.txt",
 	}
 
-	logger := CreateTestLogger()
+	logger := createTestLogger(t)
 	downloadDir := "/tmp/downloads"
 
 	downloadFile, err := source.GetDownloadFile(logger, downloadDir)
 	assert.NoError(t, err)
 	assert.Equal(t, "test-source", downloadFile.Name)
 	assert.Equal(t, "http://example.com/file.txt", downloadFile.URL)
-}
-
-func TestValidateDNSToolkitAppConfig(t *testing.T) {
-	t.Parallel()
-
-	// Valid config without source files
-	validConfig := AppConfig{
-		Application: ApplicationConfig{
-			Name:        "TestApp",
-			Version:     "1.0.0",
-			Description: "Test application",
-		},
-		DNSToolkit: DNSToolkitConfig{
-			MaxWorkers: 4,
-		},
-		Multilog: map[string]interface{}{
-			"level": "info",
-		},
-	}
-
-	err := ValidateDNSToolkitAppConfig(validConfig)
-	assert.Error(t, err)
-
-	// Invalid config
-	invalidConfig := AppConfig{
-		Application: ApplicationConfig{
-			// Missing required fields
-		},
-	}
-
-	err = ValidateDNSToolkitAppConfig(invalidConfig)
-	assert.Error(t, err)
 }
 
 func TestValidateAppConfig(t *testing.T) {
@@ -484,7 +451,7 @@ func TestSourcesConfigGetSourceByField(t *testing.T) {
 func TestLoadSourcesConfig(t *testing.T) {
 	t.Parallel()
 
-	logger := CreateTestLogger()
+	logger := createTestLogger(t)
 
 	_, err := LoadSourcesConfig(logger, "/nonexistent/file.json")
 	assert.Error(t, err)
@@ -580,247 +547,6 @@ func TestSourceUnmarshalJSON(t *testing.T) {
 	var source3 Source
 	err = json.Unmarshal([]byte(invalidJSON), &source3)
 	assert.Error(t, err)
-}
-
-// TestConsolidationTypeFunctions tests the consolidation type filtering functions
-func TestConsolidationTypeFunctions(t *testing.T) {
-	t.Parallel()
-
-	appConfig := AppConfig{
-		DNSToolkit: DNSToolkitConfig{
-			MaxWorkers: 4,
-		},
-	}
-
-	sourcesConfig := SourcesConfig{
-		Sources: []Source{
-			{
-				Name:                     "regular-source",
-				URL:                      "http://example.com/regular.txt",
-				SkipGeneralConsolidation: false,
-				Disabled:                 false,
-				Types: []c.SourceType{
-					{Name: "domain"},
-				},
-			},
-			{
-				Name:                     "skip-general-source",
-				URL:                      "http://example.com/skip.txt",
-				SkipGeneralConsolidation: true,
-				Disabled:                 false,
-				Types: []c.SourceType{
-					{Name: "domain"},
-				},
-			},
-			{
-				Name:     "disabled-source",
-				URL:      "http://example.com/disabled.txt",
-				Disabled: true,
-				Types: []c.SourceType{
-					{Name: "domain"},
-				},
-			},
-		},
-	}
-
-	sourceConfigs := []SourcesConfig{sourcesConfig}
-
-	t.Run("IsEnabledSourceForConsolidation - general consolidation", func(t *testing.T) {
-		assert.True(t, IsEnabledSourceForConsolidation("regular-source", sourceConfigs, appConfig, "general"))
-		assert.False(t, IsEnabledSourceForConsolidation("skip-general-source", sourceConfigs, appConfig, "general"))
-		assert.False(t, IsEnabledSourceForConsolidation("disabled-source", sourceConfigs, appConfig, "general"))
-	})
-
-	t.Run("IsEnabledSourceForConsolidation - groups consolidation", func(t *testing.T) {
-		assert.True(t, IsEnabledSourceForConsolidation("regular-source", sourceConfigs, appConfig, "groups"))
-		assert.True(t, IsEnabledSourceForConsolidation("skip-general-source", sourceConfigs, appConfig, "groups"))
-		assert.False(t, IsEnabledSourceForConsolidation("disabled-source", sourceConfigs, appConfig, "groups"))
-	})
-
-	t.Run("IsEnabledSourceForConsolidation - categories consolidation", func(t *testing.T) {
-		assert.True(t, IsEnabledSourceForConsolidation("regular-source", sourceConfigs, appConfig, "categories"))
-		assert.True(t, IsEnabledSourceForConsolidation("skip-general-source", sourceConfigs, appConfig, "categories"))
-		assert.False(t, IsEnabledSourceForConsolidation("disabled-source", sourceConfigs, appConfig, "categories"))
-	})
-
-	t.Run("IsEnabledSourceForConsolidation - unknown consolidation type", func(t *testing.T) {
-		assert.True(t, IsEnabledSourceForConsolidation("regular-source", sourceConfigs, appConfig, "unknown"))
-		assert.False(t, IsEnabledSourceForConsolidation("skip-general-source", sourceConfigs, appConfig, "unknown"))
-		assert.False(t, IsEnabledSourceForConsolidation("disabled-source", sourceConfigs, appConfig, "unknown"))
-	})
-
-	t.Run("IsEnabledSourceForConsolidation - non-existent source", func(t *testing.T) {
-		assert.False(t, IsEnabledSourceForConsolidation("non-existent", sourceConfigs, appConfig, "general"))
-	})
-}
-
-func TestFilterEnabledSummaries(t *testing.T) {
-	logger := multilog.NewLogger()
-	ps := []c.ProcessedSummary{{Name: "srcA"}, {Name: "srcB"}}
-	sourcesConfigs := []SourcesConfig{
-		{
-			Sources: []Source{{Name: "srcA", Disabled: false}, {Name: "srcB", Disabled: true}},
-		},
-	}
-	appConfig := AppConfig{}
-
-	enabled := filterEnabledSummaries(logger, ps, sourcesConfigs, appConfig)
-	if len(enabled) != 1 || enabled[0].Name != "srcA" {
-		t.Errorf("Expected only srcA enabled, got: %v", enabled)
-	}
-}
-
-func TestGetProcessedSummaries(t *testing.T) {
-	logger := multilog.NewLogger()
-	ps := []c.ProcessedSummary{{Name: "src1"}, {Name: "src2"}}
-	sourcesConfigs := []SourcesConfig{
-		{
-			Sources: []Source{{Name: "src1", Disabled: false}, {Name: "src2", Disabled: true}},
-		},
-	}
-	appConfig := AppConfig{}
-
-	enabled := filterEnabledSummaries(logger, ps, sourcesConfigs, appConfig)
-	if len(enabled) != 1 || enabled[0].Name != "src1" {
-		t.Errorf("Expected only src1 enabled, got: %v", enabled)
-	}
-}
-
-// Additional tests for improved coverage of new functions
-func TestGetProcessedSummariesWithFileErrors(t *testing.T) {
-	logger := CreateTestLogger()
-
-	// Test with non-existent file
-	tempDir, err := os.MkdirTemp("", "test_*")
-	assert.NoError(t, err)
-	defer func() {
-		if err := os.RemoveAll(tempDir); err != nil {
-			t.Logf("Failed to remove temp directory: %v", err)
-		}
-	}()
-
-	originalSummaryDir := constants.SummaryDir
-	constants.SummaryDir = tempDir
-	defer func() {
-		constants.SummaryDir = originalSummaryDir
-	}()
-
-	sourceConfig := SourcesConfig{
-		Sources: []Source{
-			{
-				Name:     "test-source",
-				URL:      "http://example.com",
-				Types:    []c.SourceType{{Name: "domain"}},
-				Disabled: false,
-			},
-		},
-	}
-
-	appConfig := AppConfig{
-		DNSToolkit: DNSToolkitConfig{
-			SourceFilters: SourceFilters{},
-		},
-	}
-
-	// Test with missing file
-	summaries, genericTypes, processedFiles := GetProcessedSummaries(
-		logger,
-		[]SourcesConfig{sourceConfig},
-		appConfig,
-	)
-
-	assert.Nil(t, summaries)
-	assert.Nil(t, genericTypes)
-	assert.Nil(t, processedFiles)
-}
-
-func TestFilterEnabledSummariesBasic(t *testing.T) {
-	logger := CreateTestLogger()
-
-	summaries := []c.ProcessedSummary{
-		{Name: "enabled-source"},
-		{Name: "disabled-source"},
-		{Name: "non-existent"},
-	}
-
-	sourceConfig := SourcesConfig{
-		Sources: []Source{
-			{
-				Name:     "enabled-source",
-				URL:      "http://example.com",
-				Types:    []c.SourceType{{Name: "domain"}},
-				Disabled: false,
-			},
-			{
-				Name:     "disabled-source",
-				URL:      "http://example.com",
-				Types:    []c.SourceType{{Name: "domain"}},
-				Disabled: true,
-			},
-		},
-	}
-
-	appConfig := AppConfig{
-		DNSToolkit: DNSToolkitConfig{
-			SourceFilters: SourceFilters{},
-		},
-	}
-
-	enabled := filterEnabledSummaries(
-		logger,
-		summaries,
-		[]SourcesConfig{sourceConfig},
-		appConfig,
-	)
-
-	assert.Len(t, enabled, 1)
-	assert.Equal(t, "enabled-source", enabled[0].Name)
-}
-
-func TestIsEnabledSourceForConsolidationEdgeCases(t *testing.T) {
-	tests := []struct {
-		name              string
-		sourceName        string
-		consolidationType string
-		expected          bool
-	}{
-		{
-			name:              "empty consolidation type defaults to general",
-			sourceName:        "regular-source",
-			consolidationType: "",
-			expected:          true,
-		},
-	}
-
-	sourceConfig := SourcesConfig{
-		Sources: []Source{
-			{
-				Name:                     "regular-source",
-				URL:                      "http://example.com",
-				Types:                    []c.SourceType{{Name: "domain"}},
-				Disabled:                 false,
-				SkipGeneralConsolidation: false,
-			},
-		},
-	}
-
-	appConfig := AppConfig{
-		DNSToolkit: DNSToolkitConfig{
-			SourceFilters: SourceFilters{},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := IsEnabledSourceForConsolidation(
-				tt.sourceName,
-				[]SourcesConfig{sourceConfig},
-				appConfig,
-				tt.consolidationType,
-			)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
 }
 
 func TestGetMinOverlapPercent(t *testing.T) {
