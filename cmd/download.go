@@ -293,8 +293,11 @@ var downloadCmd = &cobra.Command{
 
 		sourcesRepo := db.NewSourcesRepo(database)
 		downloadsRepo := db.NewDownloadsRepo(database)
-		defaultDownloader.SetSummaryProvider(downloadsRepo)
-		domainTopDownloader.SetSummaryProvider(downloadsRepo)
+		lastSummary := func(sourceName string) (*c.DownloadSummary, error) {
+			return downloadsRepo.GetLatestDownloadSummary(ctx, sourceName)
+		}
+		defaultDownloader.SetLastSummary(lastSummary)
+		domainTopDownloader.SetLastSummary(lastSummary)
 		if err := syncSourcesToDB(ctx, Logger, sourcesRepo, SourcesConfigs); err != nil {
 			Logger.Errorf("Failed to sync source definitions to database: %v", err)
 			os.Exit(1)

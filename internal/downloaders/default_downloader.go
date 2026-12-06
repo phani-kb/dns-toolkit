@@ -51,7 +51,7 @@ type DefaultDownloader struct {
 	rnd                *rand.Rand
 	defaultHTTPClient  *http.Client
 	insecureHTTPClient *http.Client
-	summaryProvider    SummaryProvider
+	lastSummary        func(sourceName string) (*c.DownloadSummary, error)
 	retryDelay         time.Duration
 	clientTimeout      time.Duration
 	maxRetries         int
@@ -60,8 +60,8 @@ type DefaultDownloader struct {
 	insecureClientOnce sync.Once
 }
 
-func (d *DefaultDownloader) SetSummaryProvider(provider SummaryProvider) {
-	d.summaryProvider = provider
+func (d *DefaultDownloader) SetLastSummary(lastSummary func(sourceName string) (*c.DownloadSummary, error)) {
+	d.lastSummary = lastSummary
 }
 
 func (d *DefaultDownloader) SetForceDownload(force bool) {
@@ -493,8 +493,8 @@ func (d *DefaultDownloader) ShouldDownload(logger *multilog.Logger, file c.Downl
 }
 
 func (d *DefaultDownloader) previousSummary(sourceName string) c.DownloadSummary {
-	if d.summaryProvider != nil {
-		if summary, err := d.summaryProvider.GetLatestDownloadSummary(sourceName); err == nil && summary != nil {
+	if d.lastSummary != nil {
+		if summary, err := d.lastSummary(sourceName); err == nil && summary != nil {
 			return *summary
 		}
 	}

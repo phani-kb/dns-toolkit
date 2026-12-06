@@ -697,14 +697,6 @@ func TestCanonicalURLString(t *testing.T) {
 	assert.Equal(t, "https://example.com/", canonicalURLString(u4))
 }
 
-type stubSummaryProvider struct {
-	summary *c.DownloadSummary
-}
-
-func (s stubSummaryProvider) GetLatestDownloadSummary(string) (*c.DownloadSummary, error) {
-	return s.summary, nil
-}
-
 func TestShouldDownload_UsesRecordedDownloadOnly(t *testing.T) {
 	logger := setupTestLogger()
 	dir := t.TempDir()
@@ -719,11 +711,12 @@ func TestShouldDownload_UsesRecordedDownloadOnly(t *testing.T) {
 	d := newTestDownloader(1)
 	assert.True(t, d.ShouldDownload(logger, file), "no recorded download")
 
-	d.SetSummaryProvider(stubSummaryProvider{&c.DownloadSummary{
+	recorded := &c.DownloadSummary{
 		Name:                  "src",
 		URL:                   file.URL,
 		Frequency:             constants.FrequencyWeekly,
 		LastDownloadTimestamp: time.Now().UTC().Format(time.RFC3339),
-	}})
+	}
+	d.SetLastSummary(func(string) (*c.DownloadSummary, error) { return recorded, nil })
 	assert.False(t, d.ShouldDownload(logger, file), "downloaded this week")
 }

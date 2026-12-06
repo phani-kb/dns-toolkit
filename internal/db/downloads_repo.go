@@ -96,14 +96,14 @@ func (r *DownloadsRepo) UpsertDownload(ctx context.Context, d DownloadRow) error
 }
 
 // GetLatestDownloadSummary returns the persisted download fields used by the download skip decision
-func (r *DownloadsRepo) GetLatestDownloadSummary(sourceName string) (*c.DownloadSummary, error) {
+func (r *DownloadsRepo) GetLatestDownloadSummary(ctx context.Context, sourceName string) (*c.DownloadSummary, error) {
 	var row struct {
 		Frequency             string `db:"frequency"`
 		LastDownloadTimestamp string `db:"last_download_timestamp"`
 		URL                   string `db:"url"`
 		Error                 string `db:"error"`
 	}
-	err := r.db.getRead(context.Background(), &row, `
+	err := r.db.getRead(ctx, &row, `
 		SELECT COALESCE(NULLIF(d.frequency, ''), s.frequency) AS frequency,
 			COALESCE(d.last_download_timestamp, '') AS last_download_timestamp,
 			COALESCE(NULLIF(d.url, ''), s.url) AS url,
