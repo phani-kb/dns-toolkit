@@ -86,27 +86,6 @@ create table if not exists dnstk_source_categories (
 ) strict,
 without rowid;
 
--- source_countries: 2-letter country codes per source
-create table if not exists dnstk_source_countries (
-  source_id integer not null references dnstk_sources (id) on delete cascade,
-  country_code text not null check (length (country_code) = 2),
-  primary key (source_id, country_code)
-) strict,
-without rowid;
-
-create index if not exists idx_source_countries_country_code on dnstk_source_countries (country_code);
-
--- source_content: inline content entries (for sources without URLs)
-create table if not exists dnstk_source_content (
-  id integer primary key,
-  source_id integer not null references dnstk_sources (id) on delete cascade,
-  content_type text not null default 'content',
-  entry text not null,
-  unique (source_id, content_type, entry)
-) strict;
-
-create index if not exists idx_source_content_source_id on dnstk_source_content (source_id);
-
 -- source_files: archive file references
 create table if not exists dnstk_source_files (
   source_id integer not null references dnstk_sources (id) on delete cascade,

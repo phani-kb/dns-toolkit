@@ -98,8 +98,6 @@ func schemaTableNamesFromConstants() []string {
 		constants.TableSourceListTypeNotes,
 		constants.TableSourceListTypeGroups,
 		constants.TableSourceCategories,
-		constants.TableSourceCountries,
-		constants.TableSourceContent,
 		constants.TableSourceFiles,
 		constants.TableDownloads,
 		constants.TableEntries,

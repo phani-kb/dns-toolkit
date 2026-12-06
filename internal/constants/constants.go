@@ -638,8 +638,6 @@ const (
 	TableSourceListTypeNotes  = TablePrefix + "source_list_type_notes"
 	TableSourceListTypeGroups = TablePrefix + "source_list_type_groups"
 	TableSourceCategories     = TablePrefix + "source_categories"
-	TableSourceCountries      = TablePrefix + "source_countries"
-	TableSourceContent        = TablePrefix + "source_content"
 	TableSourceFiles          = TablePrefix + "source_files"
 	TableDownloads            = TablePrefix + "downloads"
 	TableEntries              = TablePrefix + "entries"

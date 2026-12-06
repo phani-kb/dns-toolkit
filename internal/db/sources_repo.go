@@ -263,25 +263,6 @@ func (r *SourcesRepo) ImportSource(
 		}
 	}
 
-	for _, country := range source.Countries {
-		if _, err := tx.Exec(
-			"INSERT INTO "+constants.TableSourceCountries+" (source_id, country_code) VALUES (?, ?)",
-			sourceID, country,
-		); err != nil {
-			return false, fmt.Errorf("inserting country %s for %s: %w", country, source.Name, err)
-		}
-	}
-
-	if err := r.insertContent(tx, sourceID, "content", source.Content); err != nil {
-		return false, err
-	}
-	if err := r.insertContent(tx, sourceID, "content_per_category", source.ContentPerCategory); err != nil {
-		return false, err
-	}
-	if err := r.insertContent(tx, sourceID, "content_per_group", source.ContentPerGroup); err != nil {
-		return false, err
-	}
-
 	for _, f := range source.Files {
 		if _, err := tx.Exec(
 			"INSERT INTO "+constants.TableSourceFiles+" (source_id, filename) VALUES (?, ?)",
@@ -476,30 +457,6 @@ func getOrCreateLookupID(
 
 	cache[name] = id
 	return id, nil
-}
-
-func (r *SourcesRepo) insertContent(tx *sql.Tx, sourceID int64, contentType string, entries []string) error {
-	if len(entries) == 0 {
-		return nil
-	}
-	stmt, err := tx.Prepare(
-		"INSERT INTO " + constants.TableSourceContent + " (source_id, content_type, entry) VALUES (?, ?, ?)",
-	)
-	if err != nil {
-		return fmt.Errorf("preparing content insert: %w", err)
-	}
-	defer func() {
-		if closeErr := stmt.Close(); closeErr != nil {
-			err = closeErr
-		}
-	}()
-
-	for _, entry := range entries {
-		if _, err := stmt.Exec(sourceID, contentType, entry); err != nil {
-			return fmt.Errorf("inserting content entry: %w", err)
-		}
-	}
-	return nil
 }
 
 // ImportSourcesFromConfig imports all sources from a SourcesConfig.
