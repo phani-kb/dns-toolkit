@@ -19,7 +19,10 @@ func newSourceMetadataLoader(db *DB) SourceMetadataLoader {
 }
 
 // BatchSourceTypes loads source types + list types + groups for all sourceIDs
-func (l SourceMetadataLoader) BatchSourceTypes(sourceIDs []int64) (map[int64][]c.SourceType, error) {
+func (l SourceMetadataLoader) BatchSourceTypes(
+	ctx context.Context,
+	sourceIDs []int64,
+) (map[int64][]c.SourceType, error) {
 	out := make(map[int64][]c.SourceType, len(sourceIDs))
 	if len(sourceIDs) == 0 {
 		return out, nil
@@ -31,7 +34,7 @@ func (l SourceMetadataLoader) BatchSourceTypes(sourceIDs []int64) (map[int64][]c
 		ID       int64  `db:"id"`
 		Disabled int    `db:"disabled"`
 	}
-	allTypes, err := selectChunked[typeRow](context.Background(), l.readConn, sourceIDs, func(n int) string {
+	allTypes, err := selectChunked[typeRow](ctx, l.readConn, sourceIDs, func(n int) string {
 		return `
 			SELECT st.source_id AS source_id, st.id AS id, tn.name AS name,
 				COALESCE(st.notes, '') AS notes, st.disabled AS disabled
@@ -50,7 +53,7 @@ func (l SourceMetadataLoader) BatchSourceTypes(sourceIDs []int64) (map[int64][]c
 	for _, t := range allTypes {
 		typeIDs = append(typeIDs, t.ID)
 	}
-	listTypesByType, err := l.BatchSourceListTypes(typeIDs)
+	listTypesByType, err := l.BatchSourceListTypes(ctx, typeIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +73,10 @@ func (l SourceMetadataLoader) BatchSourceTypes(sourceIDs []int64) (map[int64][]c
 }
 
 // BatchSourceListTypes loads list types + groups for all source type IDs
-func (l SourceMetadataLoader) BatchSourceListTypes(typeIDs []int64) (map[int64][]c.ListType, error) {
+func (l SourceMetadataLoader) BatchSourceListTypes(
+	ctx context.Context,
+	typeIDs []int64,
+) (map[int64][]c.ListType, error) {
 	out := make(map[int64][]c.ListType)
 	if len(typeIDs) == 0 {
 		return out, nil
@@ -83,7 +89,7 @@ func (l SourceMetadataLoader) BatchSourceListTypes(typeIDs []int64) (map[int64][
 		Disabled     int    `db:"disabled"`
 		MustConsider int    `db:"must_consider"`
 	}
-	all, err := selectChunked[ltRow](context.Background(), l.readConn, typeIDs, func(n int) string {
+	all, err := selectChunked[ltRow](ctx, l.readConn, typeIDs, func(n int) string {
 		return `
 			SELECT slt.source_type_id AS source_type_id, slt.id AS id, ltn.name AS name,
 				COALESCE(sltn.notes, '') AS notes, slt.disabled AS disabled, slt.must_consider AS must_consider
@@ -100,7 +106,7 @@ func (l SourceMetadataLoader) BatchSourceListTypes(typeIDs []int64) (map[int64][
 	for _, row := range all {
 		ltIDs = append(ltIDs, row.ID)
 	}
-	groupsByLT, err := l.BatchListTypeGroups(ltIDs)
+	groupsByLT, err := l.BatchListTypeGroups(ctx, ltIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +123,10 @@ func (l SourceMetadataLoader) BatchSourceListTypes(typeIDs []int64) (map[int64][
 }
 
 // BatchSourceCategories loads category names for all source IDs in bulk
-func (l SourceMetadataLoader) BatchSourceCategories(sourceIDs []int64) (map[int64][]string, error) {
+func (l SourceMetadataLoader) BatchSourceCategories(
+	ctx context.Context,
+	sourceIDs []int64,
+) (map[int64][]string, error) {
 	out := make(map[int64][]string, len(sourceIDs))
 	if len(sourceIDs) == 0 {
 		return out, nil
@@ -126,7 +135,7 @@ func (l SourceMetadataLoader) BatchSourceCategories(sourceIDs []int64) (map[int6
 		Name     string `db:"name"`
 		SourceID int64  `db:"source_id"`
 	}
-	rows, err := selectChunked[categoryRow](context.Background(), l.readConn, sourceIDs, func(n int) string {
+	rows, err := selectChunked[categoryRow](ctx, l.readConn, sourceIDs, func(n int) string {
 		return `
 			SELECT sc.source_id AS source_id, cn.name AS name
 			FROM ` + constants.TableSourceCategories + ` sc
@@ -144,7 +153,7 @@ func (l SourceMetadataLoader) BatchSourceCategories(sourceIDs []int64) (map[int6
 }
 
 // BatchSourceFiles loads archive filenames for all source IDs in bulk.
-func (l SourceMetadataLoader) BatchSourceFiles(sourceIDs []int64) (map[int64][]string, error) {
+func (l SourceMetadataLoader) BatchSourceFiles(ctx context.Context, sourceIDs []int64) (map[int64][]string, error) {
 	out := make(map[int64][]string, len(sourceIDs))
 	if len(sourceIDs) == 0 {
 		return out, nil
@@ -153,7 +162,7 @@ func (l SourceMetadataLoader) BatchSourceFiles(sourceIDs []int64) (map[int64][]s
 		Filename string `db:"filename"`
 		SourceID int64  `db:"source_id"`
 	}
-	rows, err := selectChunked[fileRow](context.Background(), l.readConn, sourceIDs, func(n int) string {
+	rows, err := selectChunked[fileRow](ctx, l.readConn, sourceIDs, func(n int) string {
 		return "SELECT source_id, filename FROM " + constants.TableSourceFiles +
 			" WHERE source_id IN (" + placeholders(n) + ") ORDER BY source_id, filename"
 	}, "batch querying source files")
@@ -167,7 +176,7 @@ func (l SourceMetadataLoader) BatchSourceFiles(sourceIDs []int64) (map[int64][]s
 }
 
 // BatchListTypeGroups loads group names for all source list type IDs
-func (l SourceMetadataLoader) BatchListTypeGroups(ltIDs []int64) (map[int64][]string, error) {
+func (l SourceMetadataLoader) BatchListTypeGroups(ctx context.Context, ltIDs []int64) (map[int64][]string, error) {
 	out := make(map[int64][]string)
 	if len(ltIDs) == 0 {
 		return out, nil
@@ -176,7 +185,7 @@ func (l SourceMetadataLoader) BatchListTypeGroups(ltIDs []int64) (map[int64][]st
 		Name       string `db:"name"`
 		ListTypeID int64  `db:"source_list_type_id"`
 	}
-	rows, err := selectChunked[listTypeGroupRow](context.Background(), l.readConn, ltIDs, func(n int) string {
+	rows, err := selectChunked[listTypeGroupRow](ctx, l.readConn, ltIDs, func(n int) string {
 		return `
 			SELECT sltg.source_list_type_id AS source_list_type_id, gn.name AS name
 			FROM ` + constants.TableSourceListTypeGroups + ` sltg

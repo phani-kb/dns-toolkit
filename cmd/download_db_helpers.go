@@ -37,7 +37,7 @@ func loadDownloadSummaries(ctx context.Context, logger *multilog.Logger) ([]c.Do
 	defer database.CloseLogError(logger)
 
 	downloadsRepo := db.NewDownloadsRepo(database)
-	summaries, listErr := downloadsRepo.ListDownloadSummaries(constants.DownloadDir)
+	summaries, listErr := downloadsRepo.ListDownloadSummaries(ctx, constants.DownloadDir)
 	if listErr != nil {
 		return nil, fmt.Errorf("loading download summaries: %w", listErr)
 	}
@@ -46,6 +46,7 @@ func loadDownloadSummaries(ctx context.Context, logger *multilog.Logger) ([]c.Do
 }
 
 func loadPreviousDownloadSummary(
+	ctx context.Context,
 	_ *multilog.Logger,
 	downloadsRepo *db.DownloadsRepo,
 	sourceName string,
@@ -55,7 +56,7 @@ func loadPreviousDownloadSummary(
 		return nil, nil
 	}
 
-	summaries, err := downloadsRepo.GetDownloadSummaryBySourceName(sourceName, constants.DownloadDir)
+	summaries, err := downloadsRepo.GetDownloadSummaryBySourceName(ctx, sourceName, constants.DownloadDir)
 	if err != nil {
 		return nil, fmt.Errorf("loading previous download summary for %s: %w", sourceName, err)
 	}

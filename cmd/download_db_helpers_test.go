@@ -14,7 +14,7 @@ import (
 func TestLoadPreviousDownloadSummary_NilRepo(t *testing.T) {
 	logger, _ := multilog.NewTestLogger(t)
 
-	summary, err := loadPreviousDownloadSummary(logger, nil, "source", "path")
+	summary, err := loadPreviousDownloadSummary(context.Background(), logger, nil, "source", "path")
 	assert.NoError(t, err)
 	assert.Nil(t, summary)
 }
@@ -30,11 +30,11 @@ func TestLoadPreviousDownloadSummary_NoSummaries(t *testing.T) {
 
 	repo := idb.NewDownloadsRepo(database)
 
-	summary, err := loadPreviousDownloadSummary(logger, repo, "nonexistent", "")
+	summary, err := loadPreviousDownloadSummary(context.Background(), logger, repo, "nonexistent", "")
 	assert.NoError(t, err)
 	assert.Nil(t, summary)
 
-	summary, err = loadPreviousDownloadSummary(logger, repo, "test", "/tmp/test.txt")
+	summary, err = loadPreviousDownloadSummary(context.Background(), logger, repo, "test", "/tmp/test.txt")
 	assert.NoError(t, err)
 	assert.Nil(t, summary)
 }
@@ -60,17 +60,17 @@ func TestLoadPreviousDownloadSummary_WithFilepathFilter(t *testing.T) {
 
 	repo := idb.NewDownloadsRepo(database)
 
-	firstSummary, err := loadPreviousDownloadSummary(logger, repo, "test-source", "/tmp/download/test.txt")
+	firstSummary, err := loadPreviousDownloadSummary(context.Background(), logger, repo, "test-source", "/tmp/download/test.txt")
 	assert.NoError(t, err)
 	assert.NotNil(t, firstSummary)
 
-	secSummary, err := loadPreviousDownloadSummary(logger, repo, "test-source", "/tmp/other.txt")
+	secSummary, err := loadPreviousDownloadSummary(context.Background(), logger, repo, "test-source", "/tmp/other.txt")
 	assert.NoError(t, err)
 	assert.NotNil(t, secSummary)
 
 	assert.Equal(t, firstSummary, secSummary)
 
-	secSummary, err = loadPreviousDownloadSummary(logger, repo, "test-source", "")
+	secSummary, err = loadPreviousDownloadSummary(context.Background(), logger, repo, "test-source", "")
 	assert.NoError(t, err)
 	assert.NotNil(t, secSummary)
 

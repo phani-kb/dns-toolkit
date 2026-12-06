@@ -32,7 +32,7 @@ var generateSummariesCmd = &cobra.Command{
 		summaryCount := 0
 
 		downloadsRepo := db.NewDownloadsRepo(database)
-		downloadSummaries, downloadErr := downloadsRepo.ListDownloadSummaries(constants.DownloadDir)
+		downloadSummaries, downloadErr := downloadsRepo.ListDownloadSummaries(ctx, constants.DownloadDir)
 		if downloadErr != nil {
 			Logger.Errorf("Failed to load download summaries: %v", downloadErr)
 		} else {

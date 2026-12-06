@@ -65,7 +65,7 @@ func TestProcessAllSourcesUsesDatabaseDownloadSummaries(t *testing.T) {
 	require.NoError(t, os.WriteFile(downloadFilePath, []byte("example.com\ninvalid_entry\n"), 0o644))
 
 	downloadsRepo := idb.NewDownloadsRepo(database)
-	err = downloadsRepo.UpsertDownload(idb.DownloadRow{
+	err = downloadsRepo.UpsertDownload(ctx, idb.DownloadRow{
 		SourceID:              sourceID,
 		TypeCount:             1,
 		URL:                   source.URL,

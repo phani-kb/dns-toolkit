@@ -46,6 +46,7 @@ func (s *downloadStats) recordFailure() {
 }
 
 type downloadJob struct {
+	ctx           context.Context
 	sourcesRepo   *db.SourcesRepo
 	downloadsRepo *db.DownloadsRepo
 	appConfig     *cfg.AppConfig
@@ -83,7 +84,7 @@ func (j *downloadJob) run() {
 			LastDownloadTimestamp:       summary.LastDownloadTimestamp,
 			LastCheckedTimestamp:        summary.LastCheckedTimestamp,
 		}
-		if err := j.downloadsRepo.UpsertDownload(downloadRow); err != nil {
+		if err := j.downloadsRepo.UpsertDownload(j.ctx, downloadRow); err != nil {
 			Logger.Warnf("Failed to upsert download record for %s: %v", source.Name, err)
 		}
 	}
@@ -198,6 +199,7 @@ func (j *downloadJob) reprocessTargets(
 
 		if fetchSkipped {
 			if prevSummary, err := loadPreviousDownloadSummary(
+				j.ctx,
 				Logger,
 				j.downloadsRepo,
 				summary.Name,
@@ -321,6 +323,7 @@ var downloadCmd = &cobra.Command{
 				totalSources++
 				source := source // local copy for goroutine
 				job := &downloadJob{
+					ctx:           ctx,
 					source:        source,
 					sourcesRepo:   sourcesRepo,
 					downloadsRepo: downloadsRepo,

@@ -225,11 +225,11 @@ func processSourceFileAndPersist(
 			logger.Errorf("Persisting processed entries failed for %s: %v", summary.Name, err)
 		} else if downloadsRepo != nil {
 			if summary.Checksum != "" {
-				if setErr := downloadsRepo.SetLastProcessedChecksum(sourceID, summary.Checksum); setErr != nil {
+				if setErr := downloadsRepo.SetLastProcessedChecksum(ctx, sourceID, summary.Checksum); setErr != nil {
 					logger.Warnf("Failed to update last_processed_checksum for %s: %v", summary.Name, setErr)
 				}
 			}
-			if setErr := downloadsRepo.SetLastProcessedTimestamp(sourceID, u.GetTimestamp()); setErr != nil {
+			if setErr := downloadsRepo.SetLastProcessedTimestamp(ctx, sourceID, u.GetTimestamp()); setErr != nil {
 				logger.Warnf("Failed to update last_processed_timestamp for %s: %v", summary.Name, setErr)
 			}
 		}
@@ -287,7 +287,7 @@ func canSkipProcessing(
 		return false
 	}
 
-	lastProcessed := downloadsRepo.GetLastProcessedChecksum(sourceID)
+	lastProcessed := downloadsRepo.GetLastProcessedChecksum(ctx, sourceID)
 	if lastProcessed == "" || lastProcessed != downloadSummary.Checksum {
 		return false
 	}

@@ -57,13 +57,13 @@ type downloadScan struct {
 }
 
 // UpsertDownload inserts or updates a download record.
-func (r *DownloadsRepo) UpsertDownload(d DownloadRow) error {
+func (r *DownloadsRepo) UpsertDownload(ctx context.Context, d DownloadRow) error {
 	lastDownloadTimestamp := normalizeDownloadTimestampValue(d.LastDownloadTimestamp)
 	lastCheckedTimestamp := normalizeDownloadTimestampValue(d.LastCheckedTimestamp)
 	lastProcessedTimestamp := normalizeDownloadTimestampValue(d.LastProcessedTimestamp)
 
 	table := constants.TableDownloads
-	_, err := r.db.writeConn.Exec(`
+	_, err := r.db.writeConn.ExecContext(ctx, `
 		INSERT INTO `+table+` (source_id, url, filepath, frequency, checksum, error,
 			last_download_timestamp, last_checked_timestamp, last_processed_timestamp,
 			type_count, count_to_consider,
@@ -126,9 +126,9 @@ func (r *DownloadsRepo) GetLatestDownloadSummary(sourceName string) (*c.Download
 }
 
 // GetLastProcessedChecksum returns the checksum that was last successfully processed for a source.
-func (r *DownloadsRepo) GetLastProcessedChecksum(sourceID int64) string {
+func (r *DownloadsRepo) GetLastProcessedChecksum(ctx context.Context, sourceID int64) string {
 	var checksum string
-	err := r.db.getRead(context.Background(), &checksum,
+	err := r.db.getRead(ctx, &checksum,
 		"SELECT COALESCE(last_processed_checksum, '') FROM "+constants.TableDownloads+" WHERE source_id = ?",
 		sourceID)
 	if err != nil {
@@ -138,8 +138,8 @@ func (r *DownloadsRepo) GetLastProcessedChecksum(sourceID int64) string {
 }
 
 // SetLastProcessedChecksum updates the last_processed_checksum after successful processing.
-func (r *DownloadsRepo) SetLastProcessedChecksum(sourceID int64, checksum string) error {
-	_, err := r.db.writeConn.Exec(
+func (r *DownloadsRepo) SetLastProcessedChecksum(ctx context.Context, sourceID int64, checksum string) error {
+	_, err := r.db.writeConn.ExecContext(ctx,
 		"UPDATE "+constants.TableDownloads+" SET last_processed_checksum = ? WHERE source_id = ?",
 		checksum, sourceID)
 	if err != nil {
@@ -149,9 +149,9 @@ func (r *DownloadsRepo) SetLastProcessedChecksum(sourceID int64, checksum string
 }
 
 // SetLastProcessedTimestamp updates the last_processed_timestamp after successful processing.
-func (r *DownloadsRepo) SetLastProcessedTimestamp(sourceID int64, ts string) error {
+func (r *DownloadsRepo) SetLastProcessedTimestamp(ctx context.Context, sourceID int64, ts string) error {
 	normalized := normalizeDownloadTimestampValue(ts)
-	_, err := r.db.writeConn.Exec(
+	_, err := r.db.writeConn.ExecContext(ctx,
 		"UPDATE "+constants.TableDownloads+" SET last_processed_timestamp = ? WHERE source_id = ?",
 		normalized, sourceID)
 	if err != nil {
@@ -162,8 +162,11 @@ func (r *DownloadsRepo) SetLastProcessedTimestamp(sourceID int64, ts string) err
 
 // GetDownloadSummaryBySourceName returns all persisted download summaries for a source name.
 // Archive sources can produce multiple target summaries (one per source file in the archive).
-func (r *DownloadsRepo) GetDownloadSummaryBySourceName(sourceName, downloadDir string) ([]c.DownloadSummary, error) {
-	row, err := r.getDownloadSummaryRowByName(sourceName)
+func (r *DownloadsRepo) GetDownloadSummaryBySourceName(
+	ctx context.Context,
+	sourceName, downloadDir string,
+) ([]c.DownloadSummary, error) {
+	row, err := r.getDownloadSummaryRowByName(ctx, sourceName)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return []c.DownloadSummary{}, nil
@@ -171,7 +174,7 @@ func (r *DownloadsRepo) GetDownloadSummaryBySourceName(sourceName, downloadDir s
 		return nil, err
 	}
 
-	return r.buildDownloadSummariesBatch([]downloadScan{row}, downloadDir)
+	return r.buildDownloadSummariesBatch(ctx, []downloadScan{row}, downloadDir)
 }
 
 var downloadSummaryBaseQuery = `
@@ -193,18 +196,18 @@ var downloadSummaryBaseQuery = `
 	INNER JOIN ` + constants.TableSources + ` s ON s.id = d.source_id`
 
 // ListDownloadSummaries returns all persisted download summaries.
-func (r *DownloadsRepo) ListDownloadSummaries(downloadDir string) ([]c.DownloadSummary, error) {
+func (r *DownloadsRepo) ListDownloadSummaries(ctx context.Context, downloadDir string) ([]c.DownloadSummary, error) {
 	var scanned []downloadScan
-	if err := r.db.selectRead(context.Background(), &scanned,
+	if err := r.db.selectRead(ctx, &scanned,
 		downloadSummaryBaseQuery+" ORDER BY s.name"); err != nil {
 		return nil, fmt.Errorf("querying download summaries: %w", err)
 	}
-	return r.buildDownloadSummariesBatch(scanned, downloadDir)
+	return r.buildDownloadSummariesBatch(ctx, scanned, downloadDir)
 }
 
-func (r *DownloadsRepo) getDownloadSummaryRowByName(sourceName string) (downloadScan, error) {
+func (r *DownloadsRepo) getDownloadSummaryRowByName(ctx context.Context, sourceName string) (downloadScan, error) {
 	var scanned downloadScan
-	if err := r.db.getRead(context.Background(), &scanned,
+	if err := r.db.getRead(ctx, &scanned,
 		downloadSummaryBaseQuery+" WHERE s.name = ? ORDER BY s.id LIMIT 1",
 		sourceName); err != nil {
 		return downloadScan{}, err
@@ -213,6 +216,7 @@ func (r *DownloadsRepo) getDownloadSummaryRowByName(sourceName string) (download
 }
 
 func (r *DownloadsRepo) buildDownloadSummariesBatch(
+	ctx context.Context,
 	scanned []downloadScan,
 	downloadDir string,
 ) ([]c.DownloadSummary, error) {
@@ -224,15 +228,15 @@ func (r *DownloadsRepo) buildDownloadSummariesBatch(
 	for _, row := range scanned {
 		sourceIDs = append(sourceIDs, row.SourceID)
 	}
-	typesBySource, err := loader.BatchSourceTypes(sourceIDs)
+	typesBySource, err := loader.BatchSourceTypes(ctx, sourceIDs)
 	if err != nil {
 		return nil, err
 	}
-	categoriesBySource, err := loader.BatchSourceCategories(sourceIDs)
+	categoriesBySource, err := loader.BatchSourceCategories(ctx, sourceIDs)
 	if err != nil {
 		return nil, err
 	}
-	filesBySource, err := loader.BatchSourceFiles(sourceIDs)
+	filesBySource, err := loader.BatchSourceFiles(ctx, sourceIDs)
 	if err != nil {
 		return nil, err
 	}
