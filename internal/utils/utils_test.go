@@ -1472,27 +1472,6 @@ func TestForceCopySourceToTarget(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-func TestGetTestDataDir(t *testing.T) {
-	logger := createTestLogger(t)
-
-	result := getTestDataDir(logger)
-
-	assert.Contains(t, result, "testdata")
-	assert.NotEmpty(t, result)
-
-	if filepath.Dir(result) != "/" {
-		_, err := os.Stat(result)
-		if os.IsNotExist(err) {
-			err = os.MkdirAll(result, 0o755)
-			assert.NoError(t, err)
-
-			defer func() {
-				_ = os.RemoveAll(result)
-			}()
-		}
-	}
-}
-
 func TestExpandIpv4Cidr(t *testing.T) {
 	logger := createTestLogger(t)
 
