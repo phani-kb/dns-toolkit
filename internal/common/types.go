@@ -447,17 +447,6 @@ type FileInfo struct {
 	Count        int    `json:"count"`                   // Number of entries
 }
 
-// GetString returns a formatted string representation of file info.
-func (fi *FileInfo) GetString() string {
-	return fmt.Sprintf("%s [%s] [%s] [%d]%s", fi.Name, fi.SourceType, fi.Filepath, fi.Count,
-		func() string {
-			if fi.MustConsider {
-				return " [must consider]"
-			}
-			return ""
-		}())
-}
-
 // TemplateData contains data for dynamic templates used in generating output files.
 type TemplateData struct {
 	AppName        string

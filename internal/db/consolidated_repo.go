@@ -242,30 +242,6 @@ func (r *ConsolidatedRepo) ClearConsolidatedRowsForType(
 	return err
 }
 
-func (r *ConsolidatedRepo) GetConsolidatedEntries(genericSourceType, listType,
-	consolidationType string, valid bool,
-) ([]string, error) {
-	rows, err := r.db.readConn.Query(`
-		select entry from `+constants.TableConsolidatedEntries+`
-		WHERE generic_source_type = ? AND list_type = ? AND consolidation_type = ? AND valid = ?
-		ORDER BY entry`,
-		genericSourceType, listType, consolidationType, boolToInt(valid))
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }() // nolint: errcheck
-
-	var entries []string
-	for rows.Next() {
-		var entry string
-		if err := rows.Scan(&entry); err != nil {
-			return nil, err
-		}
-		entries = append(entries, entry)
-	}
-	return entries, rows.Err()
-}
-
 // ListConsolidatedGroups returns all distinct groups and categories for a given consolidation type.
 func (r *ConsolidatedRepo) ListConsolidatedGroups(consolidationType string) ([]ConsolidatedGroup, error) {
 	query := `

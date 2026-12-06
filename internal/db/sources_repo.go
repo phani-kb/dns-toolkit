@@ -57,62 +57,6 @@ type SourceRow struct {
 	Disabled                    bool
 }
 
-type sourceScan struct {
-	License            string `db:"license"`
-	Website            string `db:"website"`
-	DefinitionChecksum string `db:"definition_checksum"`
-	SourceFile         string `db:"source_file"`
-	Notes              string `db:"notes"`
-	URLPerGroup        string `db:"url_per_group"`
-	Frequency          string `db:"frequency"`
-	Name               string `db:"name"`
-	URL                string `db:"url"`
-	URLPerCategory     string `db:"url_per_category"`
-	ID                 int64  `db:"id"`
-	TypeCount          int    `db:"type_count"`
-	CountToConsider    int    `db:"count_to_consider"`
-	Disabled           int    `db:"disabled"`
-	SkipGeneral        int    `db:"skip_general_consolidation"`
-	SkipGroups         int    `db:"skip_groups_consolidation"`
-	SkipCategories     int    `db:"skip_categories_consolidation"`
-}
-
-func (s sourceScan) toRow() SourceRow {
-	return SourceRow{
-		License:                     s.License,
-		Website:                     s.Website,
-		DefinitionChecksum:          s.DefinitionChecksum,
-		SourceFile:                  s.SourceFile,
-		Notes:                       s.Notes,
-		URLPerGroup:                 s.URLPerGroup,
-		Frequency:                   s.Frequency,
-		Name:                        s.Name,
-		URL:                         s.URL,
-		URLPerCategory:              s.URLPerCategory,
-		TypeCount:                   s.TypeCount,
-		ID:                          s.ID,
-		CountToConsider:             s.CountToConsider,
-		SkipCategoriesConsolidation: s.SkipCategories == 1,
-		SkipGroupsConsolidation:     s.SkipGroups == 1,
-		SkipGeneralConsolidation:    s.SkipGeneral == 1,
-		Disabled:                    s.Disabled == 1,
-	}
-}
-
-func (r *SourcesRepo) GetSourceByName(name string) (*SourceRow, error) {
-	var scanned sourceScan
-	err := r.db.getRead(context.Background(), &scanned, `
-		SELECT id, name, url, url_per_category, url_per_group, frequency, license, website, notes,
-			type_count, count_to_consider, disabled, skip_general_consolidation, skip_groups_consolidation,
-			skip_categories_consolidation, source_file, definition_checksum
-		FROM `+constants.TableSources+` WHERE name = ?`, name)
-	if err != nil {
-		return nil, err
-	}
-	s := scanned.toRow()
-	return &s, nil
-}
-
 // ImportSource inserts or updates a source and all its related data.
 // Returns true if the source was updated (changed), false if unchanged.
 func (r *SourcesRepo) ImportSource(
@@ -455,23 +399,6 @@ func (r *SourcesRepo) GetSourceIDByName(name string) (int64, error) {
 		return 0, nil
 	}
 	return id, err
-}
-
-// GetEnabledSources returns all enabled sources.
-func (r *SourcesRepo) GetEnabledSources() ([]SourceRow, error) {
-	var scanned []sourceScan
-	if err := r.db.selectRead(context.Background(), &scanned, `
-		SELECT id, name, url, frequency, disabled, source_file,
-			skip_general_consolidation, skip_groups_consolidation, skip_categories_consolidation
-		FROM `+constants.TableSources+` WHERE disabled = 0
-		ORDER BY name`); err != nil {
-		return nil, err
-	}
-	sources := make([]SourceRow, 0, len(scanned))
-	for _, s := range scanned {
-		sources = append(sources, s.toRow())
-	}
-	return sources, nil
 }
 
 func computeSourceChecksum(source config.Source) string {

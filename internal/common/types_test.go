@@ -360,41 +360,6 @@ func TestOverlapTargetFileInfo_GetString(t *testing.T) {
 	assert.Equal(t, expected, ot.GetString())
 }
 
-func TestFileInfo_GetString(t *testing.T) {
-	tests := []struct {
-		name     string
-		fi       FileInfo
-		expected string
-	}{
-		{
-			name: "without must consider",
-			fi: FileInfo{
-				Name:         "test",
-				SourceType:   "domain",
-				Filepath:     "/path/to/file",
-				MustConsider: false,
-			},
-			expected: "test [domain] [/path/to/file] [0]",
-		},
-		{
-			name: "with must consider",
-			fi: FileInfo{
-				Name:         "test",
-				SourceType:   "ipv4",
-				Filepath:     "/path/to/file",
-				MustConsider: true,
-			},
-			expected: "test [ipv4] [/path/to/file] [0] [must consider]",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, tt.fi.GetString())
-		})
-	}
-}
-
 func TestTopSummary_GetName(t *testing.T) {
 	ts := TopSummary{GenericSourceType: "domain"}
 	assert.Equal(t, "domain", ts.GetName())
