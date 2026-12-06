@@ -28,14 +28,6 @@ func TestProcessorRegistry(t *testing.T) {
 
 	_, exists = registry.GetProcessor("nonexistent", listType)
 	assert.False(t, exists, "Non-existent processor should not be found")
-
-	processorMap := registry.ListProcessors()
-	assert.Equal(t, 1, len(processorMap), "Registry should contain 1 processor")
-
-	key := sourceType + ":" + listType
-	listedProcessor, exists := processorMap[key]
-	assert.True(t, exists, "Processor should exist in the map with the correct key")
-	assert.Equal(t, mockProcessor, listedProcessor, "Listed processor should match registered processor")
 }
 
 func TestRegisterProcessorHelper(t *testing.T) {

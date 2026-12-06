@@ -341,14 +341,6 @@ func TestConsolidatedGroupsSummary_GetName(t *testing.T) {
 	assert.Equal(t, "mini", cgs.GetName())
 }
 
-func TestConsolidatedCategoriesSummaryLessFunc(t *testing.T) {
-	cs1 := ConsolidatedCategoriesSummary{Category: "ads"}
-	cs2 := ConsolidatedCategoriesSummary{Category: "malware"}
-
-	assert.True(t, ConsolidatedCategoriesSummaryLessFunc(cs1, cs2))
-	assert.False(t, ConsolidatedCategoriesSummaryLessFunc(cs2, cs1))
-}
-
 func TestOverlapSummary_GetName(t *testing.T) {
 	os := OverlapSummary{Source: "test_source"}
 	assert.Equal(t, "test_source", os.GetName())
@@ -512,24 +504,6 @@ func TestSortingFunctions(t *testing.T) {
 
 		assert.True(t, ConsolidatedSummaryLessFunc(cs1, cs2))
 		assert.False(t, ConsolidatedSummaryLessFunc(cs2, cs1))
-	})
-
-	t.Run("ConsolidatedGroupsSummaryLessFunc", func(t *testing.T) {
-		cgs1 := ConsolidatedGroupsSummary{Group: "mini"}
-		cgs2 := ConsolidatedGroupsSummary{Group: "lite"}
-		cgs3 := ConsolidatedGroupsSummary{Group: "unknown"}
-
-		assert.True(t, ConsolidatedGroupsSummaryLessFunc(cgs1, cgs2))
-		assert.False(t, ConsolidatedGroupsSummaryLessFunc(cgs2, cgs1))
-		assert.True(t, ConsolidatedGroupsSummaryLessFunc(cgs1, cgs3))
-	})
-
-	t.Run("OverlapDetailedSummaryLessFunc", func(t *testing.T) {
-		ods1 := OverlapDetailedSummary{SourceTypes: make([]OverlapSourceType, 5)}
-		ods2 := OverlapDetailedSummary{SourceTypes: make([]OverlapSourceType, 3)}
-
-		assert.True(t, OverlapDetailedSummaryLessFunc(ods1, ods2))
-		assert.False(t, OverlapDetailedSummaryLessFunc(ods2, ods1))
 	})
 
 	t.Run("OverlapSummaryLessFunc", func(t *testing.T) {

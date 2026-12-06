@@ -370,12 +370,6 @@ type ConsolidatedCategoriesSummary struct {
 	ConsolidatedSummaries     []ConsolidatedSummary `json:"consolidated_summaries"`      // Consolidated summaries for this category
 }
 
-// ConsolidatedCategoriesSummaryLessFunc provides sorting logic for ConsolidatedCategoriesSummary
-// objects by category name.
-func ConsolidatedCategoriesSummaryLessFunc(i, j ConsolidatedCategoriesSummary) bool {
-	return i.Category < j.Category
-}
-
 // OverlapDetailedSummary contains detailed information about the overlap analysis
 // between different source files grouped by source type.
 type OverlapDetailedSummary struct {
@@ -532,33 +526,6 @@ func ProcessedSummaryLessFunc(i, j ProcessedSummary) bool {
 // ConsolidatedSummaryLessFunc provides sorting logic for ConsolidatedSummary objects by type.
 func ConsolidatedSummaryLessFunc(i, j ConsolidatedSummary) bool {
 	return lessFuncByName(i, j, func(cs ConsolidatedSummary) string { return cs.Type })
-}
-
-// ConsolidatedGroupsSummaryLessFunc provides sorting logic for ConsolidatedGroupsSummary objects by group.
-func ConsolidatedGroupsSummaryLessFunc(i, j ConsolidatedGroupsSummary) bool {
-	// Define a map for ordering groups
-	groupOrder := map[string]int{
-		"mini":   0,
-		"lite":   1,
-		"normal": 2,
-		"big":    3,
-	}
-
-	// If both groups are in the map, use the map order
-	if orderI, okI := groupOrder[i.Group]; okI {
-		if orderJ, okJ := groupOrder[j.Group]; okJ {
-			return orderI < orderJ
-		}
-	}
-
-	// Default to alphabetical ordering if not in map
-	return i.Group < j.Group
-}
-
-// OverlapDetailedSummaryLessFunc provides sorting logic for OverlapDetailedSummary
-// objects by the number of source types (descending).
-func OverlapDetailedSummaryLessFunc(i, j OverlapDetailedSummary) bool {
-	return len(i.SourceTypes) > len(j.SourceTypes)
 }
 
 // OverlapSummaryLessFunc provides sorting logic for OverlapSummary objects,
