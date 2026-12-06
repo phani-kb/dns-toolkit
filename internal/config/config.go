@@ -63,20 +63,14 @@ type DNSToolkitConfig struct {
 }
 
 type OverrideConfig struct {
-	ConsolidatedFiles []FPath           `yaml:"consolidated_files"`
-	Thresholds        []ThresholdConfig `yaml:"thresholds"`
-	Enabled           bool              `yaml:"enabled"`
+	Thresholds []ThresholdConfig `yaml:"thresholds"`
+	Enabled    bool              `yaml:"enabled"`
 }
 
 type ThresholdConfig struct {
 	Name       string `yaml:"name"`
 	MinSources int    `yaml:"min_sources,omitempty"`
 	MaxSources int    `yaml:"max_sources,omitempty"`
-}
-
-type FPath struct {
-	Name string `yaml:"name"`
-	Path string `yaml:"path"`
 }
 
 func (dc *DNSToolkitConfig) Validate() error {

@@ -4,7 +4,6 @@ application:
   description: A toolkit for DNS data processing and analysis.
 dns_toolkit:
   database:
-    type: sqlite
     path: data/dns-toolkit.db
   folders:
     download: data/download
@@ -43,11 +42,6 @@ dns_toolkit:
         min_sources: 3
       - name: blocklist
         min_sources: 3
-    consolidated_files:
-      - name: allowlist
-        path: data/consolidated_allowlist.txt
-      - name: blocklist
-        path: data/consolidated_blocklist.txt
   max_workers: 0
   max_retries: 3
   download_rate_limit:
