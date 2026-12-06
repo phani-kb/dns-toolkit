@@ -57,7 +57,7 @@ func TestProcessAllSourcesUsesDatabaseDownloadSummaries(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	sourceID, err := sourcesRepo.GetSourceIDByName(source.Name)
+	sourceID, err := sourcesRepo.GetSourceIDByName(ctx, source.Name)
 	require.NoError(t, err)
 	require.NotZero(t, sourceID)
 

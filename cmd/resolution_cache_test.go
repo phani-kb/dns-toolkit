@@ -70,7 +70,7 @@ func setupTestDBWithEntries(t *testing.T, logger *multilog.Logger) (*idb.DB, map
 
 	sourceIDs := make(map[string]int64)
 	for _, src := range sourceConfigs.Sources {
-		id, err := sourcesRepo.GetSourceIDByName(src.Name)
+		id, err := sourcesRepo.GetSourceIDByName(ctx, src.Name)
 		require.NoError(t, err)
 		sourceIDs[src.Name] = id
 	}

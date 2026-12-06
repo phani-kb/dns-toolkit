@@ -91,7 +91,7 @@ func processAllSources(
 			continue
 		}
 
-		sourceID, sourceIDErr := sourcesRepo.GetSourceIDByName(summary.Name)
+		sourceID, sourceIDErr := sourcesRepo.GetSourceIDByName(ctx, summary.Name)
 		if sourceIDErr != nil {
 			logger.Warnf(
 				"Source ID lookup failed for %s; processing output will not be persisted to entries tables: %v",

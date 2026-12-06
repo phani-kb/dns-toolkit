@@ -59,7 +59,7 @@ type downloadJob struct {
 func (j *downloadJob) run() {
 	source := j.source
 
-	sourceID, sourceIDErr := j.sourcesRepo.GetSourceIDByName(source.Name)
+	sourceID, sourceIDErr := j.sourcesRepo.GetSourceIDByName(j.ctx, source.Name)
 	if sourceIDErr != nil {
 		Logger.Warnf("Failed to get source ID for %s: %v", source.Name, sourceIDErr)
 	}

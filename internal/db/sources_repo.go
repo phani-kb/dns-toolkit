@@ -5,6 +5,7 @@ import (
 	"crypto/md5"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	c "github.com/phani-kb/dns-toolkit/internal/common"
@@ -392,10 +393,10 @@ func (r *SourcesRepo) ImportSourcesFromConfig(
 }
 
 // GetSourceIDByName returns the source ID for a given name, or 0 if not found.
-func (r *SourcesRepo) GetSourceIDByName(name string) (int64, error) {
+func (r *SourcesRepo) GetSourceIDByName(ctx context.Context, name string) (int64, error) {
 	var id int64
-	err := r.db.readConn.QueryRow("SELECT id FROM "+constants.TableSources+" WHERE name = ?", name).Scan(&id)
-	if err == sql.ErrNoRows {
+	err := r.db.getRead(ctx, &id, "select id from "+constants.TableSources+" where name = ?", name)
+	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
 	return id, err
