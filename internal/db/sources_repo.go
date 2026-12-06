@@ -57,26 +57,60 @@ type SourceRow struct {
 	Disabled                    bool
 }
 
+type sourceScan struct {
+	License            string `db:"license"`
+	Website            string `db:"website"`
+	DefinitionChecksum string `db:"definition_checksum"`
+	SourceFile         string `db:"source_file"`
+	Notes              string `db:"notes"`
+	URLPerGroup        string `db:"url_per_group"`
+	Frequency          string `db:"frequency"`
+	Name               string `db:"name"`
+	URL                string `db:"url"`
+	URLPerCategory     string `db:"url_per_category"`
+	ID                 int64  `db:"id"`
+	TypeCount          int    `db:"type_count"`
+	CountToConsider    int    `db:"count_to_consider"`
+	Disabled           int    `db:"disabled"`
+	SkipGeneral        int    `db:"skip_general_consolidation"`
+	SkipGroups         int    `db:"skip_groups_consolidation"`
+	SkipCategories     int    `db:"skip_categories_consolidation"`
+}
+
+func (s sourceScan) toRow() SourceRow {
+	return SourceRow{
+		License:                     s.License,
+		Website:                     s.Website,
+		DefinitionChecksum:          s.DefinitionChecksum,
+		SourceFile:                  s.SourceFile,
+		Notes:                       s.Notes,
+		URLPerGroup:                 s.URLPerGroup,
+		Frequency:                   s.Frequency,
+		Name:                        s.Name,
+		URL:                         s.URL,
+		URLPerCategory:              s.URLPerCategory,
+		TypeCount:                   s.TypeCount,
+		ID:                          s.ID,
+		CountToConsider:             s.CountToConsider,
+		SkipCategoriesConsolidation: s.SkipCategories == 1,
+		SkipGroupsConsolidation:     s.SkipGroups == 1,
+		SkipGeneralConsolidation:    s.SkipGeneral == 1,
+		Disabled:                    s.Disabled == 1,
+	}
+}
+
 func (r *SourcesRepo) GetSourceByName(name string) (*SourceRow, error) {
-	row := r.db.readConn.QueryRow(`
+	var scanned sourceScan
+	err := r.db.getRead(context.Background(), &scanned, `
 		SELECT id, name, url, url_per_category, url_per_group, frequency, license, website, notes,
 			type_count, count_to_consider, disabled, skip_general_consolidation, skip_groups_consolidation,
 			skip_categories_consolidation, source_file, definition_checksum
 		FROM `+constants.TableSources+` WHERE name = ?`, name)
-
-	s := &SourceRow{}
-	var disabled, skipGen, skipGrp, skipCat int
-	err := row.Scan(&s.ID, &s.Name, &s.URL, &s.URLPerCategory, &s.URLPerGroup, &s.Frequency,
-		&s.License, &s.Website, &s.Notes, &s.TypeCount, &s.CountToConsider,
-		&disabled, &skipGen, &skipGrp, &skipCat, &s.SourceFile, &s.DefinitionChecksum)
 	if err != nil {
 		return nil, err
 	}
-	s.Disabled = disabled == 1
-	s.SkipGeneralConsolidation = skipGen == 1
-	s.SkipGroupsConsolidation = skipGrp == 1
-	s.SkipCategoriesConsolidation = skipCat == 1
-	return s, nil
+	s := scanned.toRow()
+	return &s, nil
 }
 
 // UpsertSource inserts a source or updates it if it exists by name.
@@ -510,35 +544,19 @@ func (r *SourcesRepo) GetSourceIDByName(name string) (int64, error) {
 
 // GetEnabledSources returns all enabled sources.
 func (r *SourcesRepo) GetEnabledSources() ([]SourceRow, error) {
-	rows, err := r.db.readConn.Query(`
+	var scanned []sourceScan
+	if err := r.db.selectRead(context.Background(), &scanned, `
 		SELECT id, name, url, frequency, disabled, source_file,
 			skip_general_consolidation, skip_groups_consolidation, skip_categories_consolidation
-		FROM ` + constants.TableSources + ` WHERE disabled = 0
-		ORDER BY name`)
-	if err != nil {
+		FROM `+constants.TableSources+` WHERE disabled = 0
+		ORDER BY name`); err != nil {
 		return nil, err
 	}
-	defer func() {
-		if closeErr := rows.Close(); closeErr != nil {
-			err = closeErr
-		}
-	}()
-
-	var sources []SourceRow
-	for rows.Next() {
-		s := SourceRow{}
-		var disabled, skipGen, skipGrp, skipCat int
-		if err := rows.Scan(&s.ID, &s.Name, &s.URL, &s.Frequency, &disabled, &s.SourceFile,
-			&skipGen, &skipGrp, &skipCat); err != nil {
-			return nil, err
-		}
-		s.Disabled = disabled == 1
-		s.SkipGeneralConsolidation = skipGen == 1
-		s.SkipGroupsConsolidation = skipGrp == 1
-		s.SkipCategoriesConsolidation = skipCat == 1
-		sources = append(sources, s)
+	sources := make([]SourceRow, 0, len(scanned))
+	for _, s := range scanned {
+		sources = append(sources, s.toRow())
 	}
-	return sources, rows.Err()
+	return sources, nil
 }
 
 func (r *SourcesRepo) GetSourceCount() (int, error) {

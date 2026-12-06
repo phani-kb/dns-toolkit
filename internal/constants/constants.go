@@ -7,11 +7,12 @@ import (
 )
 
 const (
-	AppName        = "dns-toolkit"
-	AppVersion     = "2.0.0"
-	AppDescription = "A toolkit for DNS data processing and analysis."
-	GitHubRawURL   = "https://raw.githubusercontent.com/phani-kb/dns-toolkit/output"
-	GitHubRepoURL  = "https://github.com/phani-kb/dns-toolkit"
+	AppName           = "dns-toolkit"
+	AppVersion        = "2.0.0"
+	AppDescription    = "A toolkit for DNS data processing and analysis."
+	GitHubRawURL      = "https://raw.githubusercontent.com/phani-kb/dns-toolkit/output"
+	GitHubJSDelivrURL = "https://cdn.jsdelivr.net/gh/phani-kb/dns-toolkit@output"
+	GitHubRepoURL     = "https://github.com/phani-kb/dns-toolkit"
 )
 
 const (
@@ -237,6 +238,20 @@ const (
 	ForcedAllow = "forced_allow"
 )
 
+var GroupDisplayNames = map[string]string{
+	GroupMini:   "Light",
+	GroupLite:   "Normal",
+	GroupNormal: "Pro",
+	GroupBig:    "Ultimate",
+}
+
+var GroupOrder = []string{
+	GroupMini,
+	GroupLite,
+	GroupNormal,
+	GroupBig,
+}
+
 const (
 	SourceTypeIpv4                       = "ipv4"
 	SourceTypeIpv4RangeExpand            = "ipv4_range_expand"
@@ -272,6 +287,10 @@ const (
 	SourceTypeTopDomains                 = "domain_top"
 	SourceTypeDomainCustomHtmlPuppyScams = "domain_custom_html_puppyscams"
 	SourceTypeIpv4FromDomain             = "ipv4_from_domain"
+	SourceTypeClash                      = "clash"
+	SourceTypeSurge                      = "surge"
+	SourceTypeDnsmasq                    = "dnsmasq"
+	SourceTypeBindZone                   = "bind_zone"
 
 	ListTypeBlocklist = "blocklist"
 	ListTypeAllowlist = "allowlist"
@@ -317,6 +336,10 @@ var (
 		SourceTypeTopDomains:                 true,
 		SourceTypeDomainCustomHtmlPuppyScams: true,
 		SourceTypeIpv4FromDomain:             true,
+		SourceTypeClash:                      true,
+		SourceTypeSurge:                      true,
+		SourceTypeDnsmasq:                    true,
+		SourceTypeBindZone:                   true,
 	}
 	ValidListTypes = map[string]bool{
 		ListTypeBlocklist: true,
@@ -376,6 +399,10 @@ var (
 		SourceTypeHostname:        SourceTypeDomain,
 		SourceTypeIpv4RangeExpand: SourceTypeIpv4,
 		SourceTypeIpv4CidrExpand:  SourceTypeIpv4,
+		SourceTypeClash:           SourceTypeDomain,
+		SourceTypeSurge:           SourceTypeDomain,
+		SourceTypeDnsmasq:         SourceTypeDomain,
+		SourceTypeBindZone:        SourceTypeDomain,
 	}
 )
 
@@ -464,7 +491,7 @@ var (
 	}
 )
 
-var ArchiveExtensions = []string{".zip", ".tar.gz"}
+var ArchiveExtensions = []string{".zip", ".tar.gz", ".gz"}
 
 const (
 	SearchProcessedFile    = "processed"
@@ -491,6 +518,13 @@ const (
 	MinOverlapPercent             = 0.0
 	IPResolveInterval             = 100 * time.Millisecond
 )
+
+var DownloadTimestampLayouts = []string{
+	TimestampFormat,
+	"2006-01-02 15:04:05",
+	time.RFC3339,
+	time.RFC3339Nano,
+}
 
 var DefaultMinSourcesRange = []int{3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
 
@@ -645,6 +679,10 @@ const (
 	TableEntryGroups          = TablePrefix + "entry_groups"
 	TableEntryCategories      = TablePrefix + "entry_categories"
 	TableConsolidatedEntries  = TablePrefix + "consolidated_entries"
+	TableSourceEntryCounts    = TablePrefix + "source_entry_counts"
+	TableConsolidatedGeneral  = TablePrefix + "consolidated_general"
+	TableConsolidatedGroup    = TablePrefix + "consolidated_group"
+	TableConsolidatedCategory = TablePrefix + "consolidated_category"
 	TableOverlapResults       = TablePrefix + "overlap_results"
 	TableTopEntries           = TablePrefix + "top_entries"
 	TableResolvedAllow        = TablePrefix + "resolved_allow"
@@ -652,4 +690,8 @@ const (
 	TableConsolidationState   = TablePrefix + "consolidation_state"
 )
 
-const BulkInsertBatchSize = 1000
+const (
+	BulkInsertBatchSize    = 100
+	ProcessBulkLoadMinRows = 250000
+	ProcessAnalyzeMinRows  = 100000
+)

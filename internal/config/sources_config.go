@@ -52,6 +52,7 @@ type Source struct {
 	License                     string         `json:"license,omitempty"`
 	Website                     string         `json:"website,omitempty"`
 	Notes                       string         `json:"notes,omitempty"`
+	Downloader                  string         `json:"downloader,omitempty"`
 	URLPerCategory              string         `json:"url_per_category,omitempty"`
 	URLPerGroup                 string         `json:"url_per_group,omitempty"`
 	Types                       []c.SourceType `json:"types"`
@@ -505,7 +506,7 @@ func (sc *SourcesConfig) GetSourcesForCategoriesConsolidation(filters SourceFilt
 			uniqueSources[key] = source
 		}
 	}
-	sources := make([]Source, 0, len(uniqueSources))
+	var sources []Source
 	for _, source := range uniqueSources {
 		sources = append(sources, source)
 	}
