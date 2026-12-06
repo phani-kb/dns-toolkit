@@ -635,32 +635,6 @@ func TestAllRemainingEdgeCases(t *testing.T) {
 	}
 }
 
-func TestSummaryUtilsErrorHandling(t *testing.T) {
-	t.Parallel()
-
-	logger := createTestLogger(t)
-
-	tempFile, err := os.CreateTemp("", "test_summary_permission")
-	require.NoError(t, err)
-	defer func() {
-		if err := os.Remove(tempFile.Name()); err != nil {
-			t.Logf("Failed to remove temp file: %v", err)
-		}
-	}()
-
-	validJSON := `[{"name": "test", "lastDownloadTimestamp": "20230101_120000"}]`
-	err = os.WriteFile(tempFile.Name(), []byte(validJSON), 0o644)
-	require.NoError(t, err)
-
-	summary, err := GetLastSummary[c.DownloadSummary](logger, tempFile.Name(), "test")
-	assert.NoError(t, err)
-	assert.Equal(t, "test", summary.Name)
-
-	summary, err = GetLastSummary[c.DownloadSummary](logger, tempFile.Name(), "nonexistent")
-	assert.NoError(t, err)
-	assert.Equal(t, "", summary.Name) // Should be zero value
-}
-
 func TestCapPreallocEntriesExactBoundaries(t *testing.T) {
 	t.Parallel()
 

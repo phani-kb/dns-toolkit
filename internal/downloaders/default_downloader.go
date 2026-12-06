@@ -393,8 +393,7 @@ func (d *DefaultDownloader) canSkipDownload(
 	localFileSize int64,
 	localModTime time.Time,
 ) bool {
-	summaryFile := filepath.Join(constants.SummaryDir, constants.DefaultSummaryFiles["download"])
-	if !d.ShouldDownload(logger, summaryFile, file) {
+	if !d.ShouldDownload(logger, file) {
 		return true
 	}
 
@@ -453,11 +452,7 @@ func (d *DefaultDownloader) handleArchiveFile(logger *multilog.Logger, file c.Do
 	return nil
 }
 
-func (d *DefaultDownloader) ShouldDownload(
-	logger *multilog.Logger,
-	summaryFile string,
-	file c.DownloadFile,
-) bool {
+func (d *DefaultDownloader) ShouldDownload(logger *multilog.Logger, file c.DownloadFile) bool {
 	filePath := filepath.Join(file.Folder, file.Filename)
 	if info, err := os.Stat(filePath); err == nil {
 		logger.Debugf("File %s already exists (size: %d bytes, modified: %s)",
@@ -467,7 +462,7 @@ func (d *DefaultDownloader) ShouldDownload(
 		return true
 	}
 
-	summary := d.previousSummary(logger, summaryFile, file.Name)
+	summary := d.previousSummary(file.Name)
 
 	shouldDownload, frequency, lastTime, remaining := u.ShouldDownloadFromSummary(logger, summary)
 	if !shouldDownload {
@@ -497,17 +492,13 @@ func (d *DefaultDownloader) ShouldDownload(
 	return true
 }
 
-func (d *DefaultDownloader) previousSummary(
-	logger *multilog.Logger,
-	summaryFile, sourceName string,
-) c.DownloadSummary {
+func (d *DefaultDownloader) previousSummary(sourceName string) c.DownloadSummary {
 	if d.summaryProvider != nil {
 		if summary, err := d.summaryProvider.GetLatestDownloadSummary(sourceName); err == nil && summary != nil {
 			return *summary
 		}
 	}
-	summary, _ := u.GetLastSummary[c.DownloadSummary](logger, summaryFile, sourceName)
-	return summary
+	return c.DownloadSummary{}
 }
 
 // Helper function to check if a host is in the skipCertHosts list
