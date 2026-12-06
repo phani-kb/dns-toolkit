@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	idb "github.com/phani-kb/dns-toolkit/internal/db"
@@ -12,65 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestGenerateFileName(t *testing.T) {
-	t.Parallel()
-
-	logger := multilog.NewLogger()
-
-	tests := []struct {
-		name       string
-		fileName   string
-		sourceType string
-		listType   string
-		entryType  string
-		expected   string
-	}{
-		{
-			name:       "standard filename generation",
-			fileName:   "example",
-			sourceType: "domain",
-			listType:   "blocklist",
-			entryType:  "valid",
-			expected:   "example_domain_BL_valid_",
-		},
-		{
-			name:       "filename with allowlist",
-			fileName:   "test",
-			sourceType: "ip",
-			listType:   "allowlist",
-			entryType:  "invalid",
-			expected:   "test_ip_AL_invalid_",
-		},
-		{
-			name:       "unknown list type",
-			fileName:   "unknown",
-			sourceType: "custom",
-			listType:   "unknown_type",
-			entryType:  "valid",
-			expected:   "unknown_custom_unknown_type_valid_",
-		},
-		{
-			name:       "empty inputs",
-			fileName:   "",
-			sourceType: "",
-			listType:   "",
-			entryType:  "",
-			expected:   "_____",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := generateFileName(logger, tt.fileName, tt.sourceType, tt.listType, tt.entryType)
-			// Check that the result starts with the expected prefix
-			assert.True(t, len(result) > len(tt.expected), "Result should include hash suffix")
-			assert.True(t, len(result) > 30, "Result should include MD5 hash (32 chars)")
-			assert.Contains(t, result, tt.expected[:len(tt.expected)-1], "Result should contain expected prefix")
-			assert.True(t, strings.HasSuffix(result, ".txt"), "Result should end with .txt")
-		})
-	}
-}
 
 func TestProcessAllowlists_EmptyDatabase(t *testing.T) {
 	ctx := context.Background()

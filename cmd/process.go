@@ -2,13 +2,8 @@ package cmd
 
 import (
 	"context"
-	"crypto/md5"
-	"encoding/hex"
-	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
-	"strings"
 
 	c "github.com/phani-kb/dns-toolkit/internal/common"
 	cfg "github.com/phani-kb/dns-toolkit/internal/config"
@@ -32,27 +27,13 @@ var processCmd = &cobra.Command{
 			forceProcess = false
 		}
 
-		writeFiles, getWriteBoolErr := cmd.Flags().GetBool("write-files")
-		if getWriteBoolErr != nil {
-			Logger.Warnf("Failed to parse --write-files flag (defaulting to false): %v", getWriteBoolErr)
-			writeFiles = false
-		}
-
-		if writeFiles {
-			if err := u.EnsureDirectoryExists(Logger, constants.ProcessedDir); err != nil {
-				Logger.Errorf("Failed to create processed directory: %v", err)
-				os.Exit(1)
-			}
-		} else {
-			Logger.Infof("Processed file output disabled (--write-files=false); persisting entries to DB only")
-		}
 		if err := u.EnsureDirectoryExists(Logger, constants.SummaryDir); err != nil {
 			Logger.Errorf("Failed to create summary directory: %v", err)
 			os.Exit(1)
 		}
 
 		ctx := context.Background()
-		processAllSources(ctx, Logger, constants.ProcessedDir, forceProcess, writeFiles)
+		processAllSources(ctx, Logger, forceProcess)
 	},
 }
 
@@ -61,15 +42,11 @@ var processCmd = &cobra.Command{
 // Parameters:
 //   - ctx: Context for cancellation
 //   - logger: Logger for recording operations and errors
-//   - processedDir: Directory to save processed results
 //   - forceProcess: If true, forces processing of all sources regardless of checksum
-//   - writeFiles: If true, writes valid/invalid processed files to disk
 func processAllSources(
 	ctx context.Context,
 	logger *multilog.Logger,
-	processedDir string,
 	forceProcess bool,
-	writeFiles bool,
 ) {
 	downloadSummaries, err := loadDownloadSummaries(ctx, logger)
 	if err != nil {
@@ -145,12 +122,10 @@ func processAllSources(
 			default:
 			}
 
-			_ = processSourceFileAndPersist(
+			processSourceFileAndPersist(
 				ctx,
 				logger,
 				summary,
-				processedDir,
-				writeFiles,
 				sourceIDLocal,
 				entriesRepo,
 				downloadsRepo,
@@ -174,26 +149,20 @@ func processSourceFileAndPersist(
 	ctx context.Context,
 	logger *multilog.Logger,
 	summary c.DownloadSummary,
-	processedDir string,
-	writeFiles bool,
 	sourceID int64,
 	entriesRepo *idb.EntriesRepo,
 	downloadsRepo *idb.DownloadsRepo,
-) []c.ProcessedSummary {
-	processedSummaries := make([]c.ProcessedSummary, 0)
+) {
 	content, err := os.ReadFile(summary.Filepath)
 	if err != nil {
 		logger.Errorf("Reading file error: %v (file: %s)", err, summary.Filepath)
-		return processedSummaries
+		return
 	}
 	contentStr := string(content)
 
 	entryRows := make([]idb.EntryRow, 0, 4096)
 	groupRows := make([]idb.EntryGroupRow, 0)
 	categoryRows := make([]idb.EntryCategoryRow, 0)
-
-	validFiles := make(map[string]c.ProcessedFile)
-	invalidFiles := make(map[string]c.ProcessedFile)
 
 	for _, sourceTypeObj := range summary.GetSourceTypes() {
 		sourceTypeName := sourceTypeObj.Name
@@ -238,54 +207,6 @@ func processSourceFileAndPersist(
 					})
 				}
 			}
-			if writeFiles {
-				validFilePath, invalidFilePath := saveEntries(
-					logger,
-					processedDir,
-					summary.Name,
-					sourceTypeName,
-					listTypeName,
-					validEntries,
-					invalidEntries,
-				)
-
-				key := fmt.Sprintf("%s_%s", sourceTypeName, listTypeName)
-				if validFilePath != "" {
-					validFiles[key] = createProcessedFile(
-						logger,
-						summary.Name,
-						validFilePath,
-						sourceTypeName,
-						listTypeName,
-						validEntries,
-						mustConsider,
-						true,
-						listTypeObj.Groups,
-						summary.Categories,
-						summary.SkipGeneralConsolidation,
-						summary.SkipGroupsConsolidation,
-						summary.SkipCategoriesConsolidation,
-					)
-				}
-				if invalidFilePath != "" {
-					invalidFiles[key] = createProcessedFile(
-						logger,
-						summary.Name,
-						invalidFilePath,
-						sourceTypeName,
-						listTypeName,
-						invalidEntries,
-						mustConsider,
-						false,
-						listTypeObj.Groups,
-						summary.Categories,
-						summary.SkipGeneralConsolidation,
-						summary.SkipGroupsConsolidation,
-						summary.SkipCategoriesConsolidation,
-					)
-				}
-			}
-
 			logger.Infof(
 				"Processed %s (%s-%s): %d valid, %d invalid",
 				summary.Name,
@@ -296,17 +217,6 @@ func processSourceFileAndPersist(
 			)
 		}
 
-		// get the valid and invalid files arrays
-		var validFilesArray, invalidFilesArray []c.ProcessedFile
-		for _, file := range validFiles {
-			validFilesArray = append(validFilesArray, file)
-		}
-		for _, file := range invalidFiles {
-			invalidFilesArray = append(invalidFilesArray, file)
-		}
-
-		ps := createSummary(summary.Name, summary.GetSourceTypes(), validFilesArray, invalidFilesArray)
-		processedSummaries = append(processedSummaries, ps)
 	}
 
 	if entriesRepo != nil && sourceID > 0 {
@@ -323,66 +233,6 @@ func processSourceFileAndPersist(
 				logger.Warnf("Failed to update last_processed_timestamp for %s: %v", summary.Name, setErr)
 			}
 		}
-	}
-
-	return processedSummaries
-}
-
-// createProcessedFile creates a ProcessedFile object for the given file.
-// It includes metadata about the file and calculates a checksum if enabled.
-//
-// Parameters:
-//   - logger: Logger for recording operations and errors
-//   - name: Name of the source
-//   - filePath: Path to the file
-//   - sourceType: Type of the source
-//   - listType: Type of the list (blocklist, allowlist, etc.)
-//   - entries: List of entries in the file
-//   - mustConsider: Whether the file must be considered for processing
-//   - valid: Whether the file contains valid entries
-//   - groups: Groups associated with the source type
-//   - categories: Categories associated with the source type
-//   - skipGeneralConsolidation: Whether to skip general consolidation
-//   - skipGroupsConsolidation: Whether to skip groups consolidation
-//   - skipCategoriesConsolidation: Whether to skip categories consolidation
-//
-// Returns:
-//   - A ProcessedFile struct with file metadata
-func createProcessedFile(
-	logger *multilog.Logger,
-	name, filePath, sourceType, listType string,
-	entries []string,
-	mustConsider bool,
-	valid bool,
-	groups []string,
-	categories []string,
-	skipGeneralConsolidation bool,
-	skipGroupsConsolidation bool,
-	skipCategoriesConsolidation bool,
-) c.ProcessedFile {
-	var checksum string
-	if AppConfig.DNSToolkit.FilesChecksum.Enabled {
-		checksum = u.CalculateChecksum(
-			logger,
-			filePath,
-			AppConfig.DNSToolkit.FilesChecksum.Algorithm,
-		)
-	}
-	return c.ProcessedFile{
-		Name:                        name,
-		GenericSourceType:           cfg.GetGenericSourceType(sourceType),
-		ActualSourceType:            sourceType,
-		ListType:                    listType,
-		Filepath:                    filePath,
-		NumberOfEntries:             len(entries),
-		Checksum:                    checksum,
-		MustConsider:                mustConsider,
-		Valid:                       valid,
-		Groups:                      groups,
-		Categories:                  categories,
-		SkipGeneralConsolidation:    skipGeneralConsolidation,
-		SkipGroupsConsolidation:     skipGroupsConsolidation,
-		SkipCategoriesConsolidation: skipCategoriesConsolidation,
 	}
 }
 
@@ -423,126 +273,6 @@ func extractEntriesByType(
 	}
 
 	return u.RemoveDuplicates(validEntries), u.RemoveDuplicates(invalidEntries)
-}
-
-// createSummary creates a ProcessedSummary from the processing results.
-// It includes information about the source, the valid and invalid files,
-// and when the processing was completed.
-//
-// Parameters:
-//   - summary: The original download summary
-//   - validFiles: Map of valid processed files by source type
-//   - invalidFiles: Map of invalid processed files by source type
-//
-// Returns:
-//   - A ProcessedSummary struct with processing metadata
-func createSummary(
-	name string, types []c.SourceType,
-	validFiles []c.ProcessedFile,
-	invalidFiles []c.ProcessedFile,
-) c.ProcessedSummary {
-	// Filter out disabled list types from each source type
-	filteredTypes := make([]c.SourceType, 0)
-	for _, sourceType := range types {
-		filteredType := sourceType
-		filteredListTypes := make([]c.ListType, 0)
-
-		for _, listType := range sourceType.ListTypes {
-			if !listType.Disabled {
-				filteredListTypes = append(filteredListTypes, listType)
-			}
-		}
-
-		if len(filteredListTypes) > 0 {
-			filteredType.ListTypes = filteredListTypes
-			filteredTypes = append(filteredTypes, filteredType)
-		}
-	}
-
-	return c.ProcessedSummary{
-		Name:                   name,
-		Types:                  filteredTypes,
-		ValidFiles:             validFiles,
-		InvalidFiles:           invalidFiles,
-		LastProcessedTimestamp: u.GetTimestamp(),
-	}
-}
-
-// saveEntries saves valid and invalid entries to separate files.
-// It generates filenames based on the source and entry type.
-//
-// Parameters:
-//   - logger: Logger for recording operations and errors
-//   - processedDir: Directory to save processed files
-//   - name: Name of the source
-//   - sourceType: Type of source (domain, ipv4, etc.)
-//   - validEntries: The valid entries to save
-//   - invalidEntries: The invalid entries to save
-//
-// Returns:
-//   - The name of the valid entries file, or empty if none
-//   - The name of the invalid entries file, or empty if none
-func saveEntries(
-	logger *multilog.Logger,
-	processedDir, name, sourceType, listType string,
-	validEntries, invalidEntries []string,
-) (string, string) {
-	var validFilePath, invalidFilePath string
-
-	save := func(entries []string, entryType string) string {
-		if len(entries) == 0 {
-			return ""
-		}
-		fileName := generateFileName(logger, name, sourceType, listType, entryType)
-		filePath := filepath.Join(processedDir, fileName)
-		saveToFile(logger, filePath, entries)
-		return filePath
-	}
-
-	validFilePath = save(validEntries, "valid")
-	invalidFilePath = save(invalidEntries, "invalid")
-
-	return validFilePath, invalidFilePath
-}
-
-// saveToFile saves entries to a file in the processed directory.
-// It deduplicates and sorts the entries before saving.
-//
-// Parameters:
-//   - logger: Logger for recording operations and errors
-//   - filePath: Path of the file to create
-//   - entries: Entries to write to the file
-func saveToFile(logger *multilog.Logger, filePath string, entries []string) {
-	if len(entries) == 0 {
-		return
-	}
-	content := strings.Join(entries, "\n") + "\n"
-	err := os.WriteFile(filePath, []byte(content), 0o644)
-	if err != nil {
-		logger.Errorf("Error writing file: %v (path: %s)", err, filePath)
-	}
-}
-
-// generateFileName generates a unique filename for a processed file.
-// The filename includes the source name, source type, entry type (valid/invalid),
-// and an MD5 hash to ensure uniqueness.
-//
-// Parameters:
-//   - name: Name of the source
-//   - sourceType: Type of source (domain, ipv4, etc.)
-//   - listType: Type of list ("blocklist" or "allowlist")
-//   - entryType: Type of entries ("valid" or "invalid")
-//
-// Returns:
-//   - A unique filename for the processed file
-func generateFileName(logger *multilog.Logger, name, sourceType, listType, entryType string) string {
-	hash := md5.Sum([]byte(name + sourceType + listType + entryType))
-	lt := constants.ListTypeMap[strings.ToLower(listType)]
-	if lt == "" {
-		logger.Warnf("Unknown list type: %s", listType)
-		lt = listType
-	}
-	return fmt.Sprintf("%s_%s_%s_%s_%s.txt", name, sourceType, lt, entryType, hex.EncodeToString(hash[:]))
 }
 
 func canSkipProcessing(
@@ -586,6 +316,4 @@ func getProcessMaxWorkers() int {
 
 func init() {
 	processCmd.Flags().Bool("force", false, "Force processing of all sources (ignore last_processed checksum skip)")
-	processCmd.Flags().
-		Bool("write-files", false, "Write valid/invalid processed files to filesystem (entries are always persisted to DB)")
 }
