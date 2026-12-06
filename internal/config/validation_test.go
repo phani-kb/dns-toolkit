@@ -22,12 +22,9 @@ func TestValidateAppConfig_Validation(t *testing.T) {
 					"/tmp/sources2.json",
 				},
 				Folders: FoldersConfig{
-					Download:     "/tmp/download",
-					Processed:    "/tmp/processed",
-					Consolidated: "/tmp/consolidated",
-					Summary:      "/tmp/summary",
-					Overlap:      "/tmp/overlap",
-					Top:          "/tmp/top",
+					Download:  "/tmp/download",
+					Processed: "/tmp/processed",
+					Summary:   "/tmp/summary",
 				},
 			},
 			Multilog: map[string]interface{}{

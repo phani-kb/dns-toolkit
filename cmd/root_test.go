@@ -32,17 +32,12 @@ func TestValidateAndSetDirs(t *testing.T) {
 	AppConfig = &config.AppConfig{
 		DNSToolkit: config.DNSToolkitConfig{
 			Folders: config.FoldersConfig{
-				Download:               "test/download",
-				Processed:              "test/processed",
-				Consolidated:           "test/consolidated",
-				Summary:                "test/summary",
-				Overlap:                "test/overlap",
-				Top:                    "test/top",
-				ConsolidatedGroups:     "test/consolidated_groups",
-				ConsolidatedCategories: "test/consolidated_categories",
-				Archive:                "test/archive",
-				Output:                 "test/output",
-				Backup:                 "test/backup",
+				Download:  "test/download",
+				Processed: "test/processed",
+				Summary:   "test/summary",
+				Archive:   "test/archive",
+				Output:    "test/output",
+				Backup:    "test/backup",
 			},
 		},
 	}
@@ -131,17 +126,12 @@ func TestValidateAndSetDirsAllCases(t *testing.T) {
 	AppConfig = &config.AppConfig{
 		DNSToolkit: config.DNSToolkitConfig{
 			Folders: config.FoldersConfig{
-				Download:               "custom/download",
-				Processed:              "custom/processed",
-				Consolidated:           "custom/consolidated",
-				Summary:                "custom/summary",
-				Overlap:                "custom/overlap",
-				Top:                    "custom/top",
-				ConsolidatedGroups:     "custom/consolidated_groups",
-				ConsolidatedCategories: "custom/consolidated_categories",
-				Archive:                "custom/archive",
-				Output:                 "custom/output",
-				Backup:                 "custom/backup",
+				Download:  "custom/download",
+				Processed: "custom/processed",
+				Summary:   "custom/summary",
+				Archive:   "custom/archive",
+				Output:    "custom/output",
+				Backup:    "custom/backup",
 			},
 		},
 	}
@@ -164,40 +154,11 @@ func TestValidateAndSetDirsAllCases(t *testing.T) {
 		filepath.Base(filepath.Dir(constants.ProcessedDir)) == "custom" &&
 			filepath.Base(constants.ProcessedDir) == "processed",
 	)
-	assert.True(t, filepath.IsAbs(constants.ConsolidatedDir))
-	assert.True(
-		t,
-		filepath.Base(filepath.Dir(constants.ConsolidatedDir)) == "custom" &&
-			filepath.Base(constants.ConsolidatedDir) == "consolidated",
-	)
 	assert.True(t, filepath.IsAbs(constants.SummaryDir))
 	assert.True(
 		t,
 		filepath.Base(filepath.Dir(constants.SummaryDir)) == "custom" &&
 			filepath.Base(constants.SummaryDir) == "summary",
-	)
-	assert.True(t, filepath.IsAbs(constants.OverlapDir))
-	assert.True(
-		t,
-		filepath.Base(filepath.Dir(constants.OverlapDir)) == "custom" &&
-			filepath.Base(constants.OverlapDir) == "overlap",
-	)
-	assert.True(t, filepath.IsAbs(constants.TopDir))
-	assert.True(
-		t,
-		filepath.Base(filepath.Dir(constants.TopDir)) == "custom" && filepath.Base(constants.TopDir) == "top",
-	)
-	assert.True(t, filepath.IsAbs(constants.ConsolidatedGroupsDir))
-	assert.True(
-		t,
-		filepath.Base(filepath.Dir(constants.ConsolidatedGroupsDir)) == "custom" &&
-			filepath.Base(constants.ConsolidatedGroupsDir) == "consolidated_groups",
-	)
-	assert.True(t, filepath.IsAbs(constants.ConsolidatedCategoriesDir))
-	assert.True(
-		t,
-		filepath.Base(filepath.Dir(constants.ConsolidatedCategoriesDir)) == "custom" &&
-			filepath.Base(constants.ConsolidatedCategoriesDir) == "consolidated_categories",
 	)
 	assert.True(t, filepath.IsAbs(constants.ArchiveDir))
 	assert.True(

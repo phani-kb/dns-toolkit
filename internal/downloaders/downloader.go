@@ -6,6 +6,10 @@ import (
 	"github.com/phani-kb/multilog"
 )
 
+type SummaryProvider interface {
+	GetLatestDownloadSummary(sourceName string) (*c.DownloadSummary, error)
+}
+
 type Downloader interface {
 	// Download is a method to implement the logic to download the file
 	Download(
@@ -22,5 +26,5 @@ type Downloader interface {
 	// Name is a method to return the name of the downloader
 	Name() string
 
-	ShouldDownload(logger *multilog.Logger, summaryFile string, file c.DownloadFile) bool
+	ShouldDownload(logger *multilog.Logger, file c.DownloadFile) bool
 }

@@ -36,15 +36,12 @@ func TestCommandArguments(t *testing.T) {
 		},
 		DNSToolkit: config.DNSToolkitConfig{
 			Folders: config.FoldersConfig{
-				Download:     "testdata/download",
-				Processed:    "testdata/processed",
-				Consolidated: "testdata/consolidated",
-				Summary:      "testdata/summary",
-				Overlap:      "testdata/overlap",
-				Top:          "testdata/top",
-				Archive:      "testdata/archive",
-				Output:       "testdata/output",
-				Backup:       "testdata/backup",
+				Download:  "testdata/download",
+				Processed: "testdata/processed",
+				Summary:   "testdata/summary",
+				Archive:   "testdata/archive",
+				Output:    "testdata/output",
+				Backup:    "testdata/backup",
 			},
 		},
 	}
@@ -120,4 +117,20 @@ func TestCommandFlags(t *testing.T) {
 		flags := cmd.Flags()
 		assert.NotNil(t, flags, "Command %s should have flags", cmd.Use)
 	}
+
+	processForceFlag := processCmd.Flags().Lookup("force")
+	assert.NotNil(t, processForceFlag, "process command should define --force flag")
+
+	forceVal, err := processCmd.Flags().GetBool("force")
+	assert.NoError(t, err)
+	assert.False(t, forceVal, "process --force should default to false")
+
+	err = processCmd.Flags().Set("force", "true")
+	assert.NoError(t, err)
+	forceVal, err = processCmd.Flags().GetBool("force")
+	assert.NoError(t, err)
+	assert.True(t, forceVal, "process --force should parse true")
+
+	err = processCmd.Flags().Set("force", "false")
+	assert.NoError(t, err)
 }

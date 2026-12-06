@@ -87,17 +87,17 @@ func (_m *Downloader) PostDownloadProcess(logger *multilog.Logger, filePath stri
 	return r0
 }
 
-// ShouldDownload provides a mock function with given fields: logger, summaryFile, file
-func (_m *Downloader) ShouldDownload(logger *multilog.Logger, summaryFile string, file common.DownloadFile) bool {
-	ret := _m.Called(logger, summaryFile, file)
+// ShouldDownload provides a mock function with given fields: logger, file
+func (_m *Downloader) ShouldDownload(logger *multilog.Logger, file common.DownloadFile) bool {
+	ret := _m.Called(logger, file)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ShouldDownload")
 	}
 
 	var r0 bool
-	if rf, ok := ret.Get(0).(func(*multilog.Logger, string, common.DownloadFile) bool); ok {
-		r0 = rf(logger, summaryFile, file)
+	if rf, ok := ret.Get(0).(func(*multilog.Logger, common.DownloadFile) bool); ok {
+		r0 = rf(logger, file)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
