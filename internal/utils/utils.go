@@ -686,21 +686,6 @@ func PickRandomLines(filePath string, maxLines int) ([]string, error) {
 //   - Number of duplicate entries found
 //   - An error object if reading fails, nil on success
 func ReadEntriesFromFile(logger *multilog.Logger, filepath string) ([]string, int, error) {
-	return ReadEntriesFromFileWithPool(logger, filepath, nil)
-}
-
-// ReadEntriesFromFileWithPool reads entries from a file using a string intern pool.
-//
-// Parameters:
-//   - logger: Logger for recording operations and errors
-//   - filepath: Path to the file to read
-//   - pool: Optional string intern pool for memory optimization (maybe nil)
-//
-// Returns:
-//   - A slice of strings containing the unique entries
-//   - Number of duplicate entries found
-//   - An error object if reading fails, nil on success
-func ReadEntriesFromFileWithPool(logger *multilog.Logger, filepath string, pool *DTEntryPool) ([]string, int, error) {
 	// Get file info for pre-allocation optimization
 	fileInfo, err := os.Stat(filepath)
 	if err != nil {
@@ -735,11 +720,6 @@ func ReadEntriesFromFileWithPool(logger *multilog.Logger, filepath string, pool 
 
 		if !IsComment(line) {
 			noCommentCount++
-
-			// Intern the string if a pool is provided
-			if pool != nil {
-				line = pool.Intern(line)
-			}
 
 			if !set.AddWithConsider(line, false) {
 				duplicateCount++

@@ -400,41 +400,6 @@ func TestReadEntriesFromFile(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestReadEntriesFromFileWithPool(t *testing.T) {
-	t.Parallel()
-
-	logger := createTestLogger(t)
-
-	tempFile, err := os.CreateTemp("", "test_read_entries_pool")
-	require.NoError(t, err)
-	defer func() {
-		if err := os.Remove(tempFile.Name()); err != nil {
-			t.Logf("Failed to remove temp file: %v", err)
-		}
-	}()
-
-	content := "example.com\nexample.org\nexample.com"
-	_, err = tempFile.WriteString(content)
-	require.NoError(t, err)
-	err = tempFile.Close()
-	require.NoError(t, err)
-
-	pool := NewDTEntryPool()
-	entries, duplicates, err := ReadEntriesFromFileWithPool(logger, tempFile.Name(), pool)
-	assert.NoError(t, err)
-	assert.Len(t, entries, 2)
-	assert.Equal(t, 1, duplicates)
-
-	pool = NewDTEntryPool()
-	entries2, duplicates2, err := ReadEntriesFromFileWithPool(logger, tempFile.Name(), pool)
-	assert.NoError(t, err)
-	assert.Len(t, entries2, len(entries))
-	assert.Contains(t, entries2, "example.com")
-	assert.Contains(t, entries2, "example.org")
-	assert.Equal(t, duplicates, duplicates2)
-	assert.Greater(t, pool.Size(), 0)
-}
-
 func TestGetMapKeys(t *testing.T) {
 	t.Parallel()
 
@@ -668,32 +633,6 @@ func TestAllRemainingEdgeCases(t *testing.T) {
 		result := IsComment(testCase)
 		assert.False(t, result, "Should not be considered comment: %q", testCase)
 	}
-}
-
-func TestEntryPoolInternBoundaryConditions(t *testing.T) {
-	t.Parallel()
-
-	pool := NewDTEntryPool()
-
-	minLengthString := "123456" // Exactly 6 characters
-	interned := pool.Intern(minLengthString)
-	assert.Equal(t, minLengthString, interned)
-	assert.Equal(t, 1, pool.Size()) // Should be added to pool
-
-	maxLengthString := strings.Repeat("a", 255) // Exactly 255 characters
-	interned = pool.Intern(maxLengthString)
-	assert.Equal(t, maxLengthString, interned)
-	assert.Equal(t, 2, pool.Size()) // Should be added to pool
-
-	belowMinString := "12345" // 5 characters
-	interned = pool.Intern(belowMinString)
-	assert.Equal(t, belowMinString, interned)
-	assert.Equal(t, 2, pool.Size()) // Should not be added to pool
-
-	aboveMaxString := strings.Repeat("a", 256) // 256 characters
-	interned = pool.Intern(aboveMaxString)
-	assert.Equal(t, aboveMaxString, interned)
-	assert.Equal(t, 2, pool.Size()) // Should not be added to pool
 }
 
 func TestSummaryUtilsErrorHandling(t *testing.T) {
