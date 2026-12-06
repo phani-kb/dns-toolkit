@@ -160,14 +160,6 @@ func (r *DownloadsRepo) SetLastProcessedTimestamp(sourceID int64, ts string) err
 	return nil
 }
 
-// nullableString maps the empty string to SQL NULL.
-func nullableString(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
-}
-
 // GetDownloadSummaryBySourceName returns all persisted download summaries for a source name.
 // Archive sources can produce multiple target summaries (one per source file in the archive).
 func (r *DownloadsRepo) GetDownloadSummaryBySourceName(sourceName, downloadDir string) ([]c.DownloadSummary, error) {

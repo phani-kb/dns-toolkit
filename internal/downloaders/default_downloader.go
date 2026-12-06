@@ -192,7 +192,7 @@ func (d *DefaultDownloader) downloadFile(
 		}
 
 		req.Header.Set("User-Agent", userAgent)
-		resp, err = client.Do(req)
+		resp, err = client.Do(req) // nolint: bodyclose
 		if err != nil {
 			var certVerifyErr *tls.CertificateVerificationError
 			isCertError := errors.As(err, &certVerifyErr)
