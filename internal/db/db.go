@@ -17,13 +17,11 @@ import (
 )
 
 // dsnPragmas are applied per connection.
-const dsnPragmas = "_pragma=journal_mode(WAL)" +
-	"&_pragma=synchronous(NORMAL)" +
-	"&_pragma=busy_timeout(5000)" +
-	"&_pragma=cache_size(-262144)" +
-	"&_pragma=mmap_size(268435456)" +
-	"&_pragma=foreign_keys(ON)" +
-	"&_pragma=temp_store(MEMORY)"
+const dsnPragmas = "_journal_mode=WAL" +
+	"&_synchronous=NORMAL" +
+	"&_busy_timeout=5000" +
+	"&_cache_size=-262144" +
+	"&_foreign_keys=ON"
 
 type DB struct {
 	readConn        *sqlx.DB
@@ -199,7 +197,7 @@ func (db *DB) DropAndRecreateTable(ctx context.Context, tableName string) error 
 		if !isValidTableName(tableName) {
 			return fmt.Errorf("refusing to clear unknown table %q", tableName)
 		}
-		_, err := db.writeConn.ExecContext(ctx, "DELETE FROM "+tableName)
+		_, err := db.writeConn.ExecContext(ctx, "delete from "+tableName)
 		return err
 	}
 	return db.InTransaction(ctx, func(tx *sql.Tx) error {
@@ -210,7 +208,7 @@ func (db *DB) DropAndRecreateTable(ctx context.Context, tableName string) error 
 		if _, err := tx.ExecContext(ctx, "drop view if exists "+tableName); err != nil {
 			return fmt.Errorf("dropping view %s: %w", tableName, err)
 		}
-		if _, err := tx.ExecContext(ctx, "DROP TABLE IF EXISTS "+tableName); err != nil {
+		if _, err := tx.ExecContext(ctx, "drop table if exists "+tableName); err != nil {
 			return fmt.Errorf("dropping table %s: %w", tableName, err)
 		}
 		for _, s := range stmts {

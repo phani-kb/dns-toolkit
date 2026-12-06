@@ -197,3 +197,23 @@ func TestCloseLogError(t *testing.T) {
 	database.writeConn = nil
 	database.CloseLogError(logger)
 }
+
+func TestOpen_AppliesPragmas(t *testing.T) {
+	logger, _ := multilog.NewTestLogger(t)
+	database, err := Open(context.Background(), logger, filepath.Join(t.TempDir(), "pragmas.db"), true)
+	require.NoError(t, err)
+	defer database.Close() // nolint: errcheck
+
+	for _, conn := range []*sql.DB{database.ReadConn(), database.WriteConn()} {
+		var journal string
+		var busy, fk, cache int
+		require.NoError(t, conn.QueryRow("PRAGMA journal_mode").Scan(&journal))
+		require.NoError(t, conn.QueryRow("PRAGMA busy_timeout").Scan(&busy))
+		require.NoError(t, conn.QueryRow("PRAGMA foreign_keys").Scan(&fk))
+		require.NoError(t, conn.QueryRow("PRAGMA cache_size").Scan(&cache))
+		assert.Equal(t, "wal", journal)
+		assert.Equal(t, 5000, busy)
+		assert.Equal(t, 1, fk)
+		assert.Equal(t, -262144, cache)
+	}
+}
