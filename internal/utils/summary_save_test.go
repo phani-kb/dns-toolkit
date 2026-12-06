@@ -12,52 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestSaveSummary(t *testing.T) {
-	t.Parallel()
-
-	logger := createTestLogger(t)
-
-	tempDir, err := os.MkdirTemp("", "test_save_summary_*")
-	require.NoError(t, err)
-	defer func() {
-		err := os.RemoveAll(tempDir)
-		if err != nil {
-			t.Logf("Failed to remove temp directory: %v", err)
-		}
-	}()
-
-	summaryFile := filepath.Join(tempDir, "test_summary.json")
-
-	summary := c.ProcessedSummary{
-		Name: "test-source",
-		ValidFiles: []c.ProcessedFile{
-			{GenericSourceType: "domain"},
-		},
-		InvalidFiles: []c.ProcessedFile{
-			{GenericSourceType: "ip"},
-		},
-	}
-
-	lessFunc := func(i, j c.ProcessedSummary) bool {
-		return i.Name < j.Name
-	}
-
-	count := SaveSummary(logger, summary, summaryFile, lessFunc)
-	assert.Equal(t, 1, count)
-
-	assert.FileExists(t, summaryFile)
-
-	content, err := os.ReadFile(summaryFile)
-	require.NoError(t, err)
-
-	var savedSummaries []c.ProcessedSummary
-	err = json.Unmarshal(content, &savedSummaries)
-	require.NoError(t, err)
-
-	assert.Len(t, savedSummaries, 1)
-	assert.Equal(t, "test-source", savedSummaries[0].Name)
-}
-
 func TestSaveSummaries(t *testing.T) {
 	t.Parallel()
 
@@ -139,44 +93,4 @@ func TestSaveSummaries(t *testing.T) {
 	count, err = SaveSummaries(logger, summaries, invalidFile, lessFunc)
 	assert.Error(t, err)
 	assert.Equal(t, 0, count)
-}
-
-func TestGetFilesFromSummaries(t *testing.T) {
-	t.Parallel()
-
-	summaries := []c.ProcessedSummary{
-		{
-			Name: "source1",
-			ValidFiles: []c.ProcessedFile{
-				{GenericSourceType: "domain"},
-				{GenericSourceType: "ip"},
-			},
-			InvalidFiles: []c.ProcessedFile{
-				{GenericSourceType: "domain"},
-			},
-		},
-		{
-			Name: "source2",
-			ValidFiles: []c.ProcessedFile{
-				{GenericSourceType: "url"},
-			},
-		},
-	}
-
-	files := GetFilesFromSummaries(summaries, "processed")
-	assert.IsType(t, map[string]c.ProcessedSummary{}, files)
-}
-
-func TestGetFilePathForSummary(t *testing.T) {
-	t.Parallel()
-
-	summary := c.ProcessedSummary{
-		Name: "test-source",
-	}
-
-	summaryType := "processed"
-
-	filePath := getFilePathForSummary(summary, summaryType)
-
-	assert.IsType(t, "", filePath)
 }

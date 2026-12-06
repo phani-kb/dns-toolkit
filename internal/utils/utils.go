@@ -21,7 +21,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	c "github.com/phani-kb/dns-toolkit/internal/common"
@@ -66,10 +65,6 @@ func NewStringSet(entries []string) StringSet {
 	return set
 }
 
-func NewStringSetWithCapacity(capacity int) StringSet {
-	return make(StringSet, capacity)
-}
-
 func (s StringSet) Size() int {
 	return len(s)
 }
@@ -77,11 +72,6 @@ func (s StringSet) Size() int {
 func (s StringSet) Contains(str string) bool {
 	_, found := s[str]
 	return found
-}
-
-func (s StringSet) MustConsider(str string) bool {
-	consider, found := s[str]
-	return found && consider
 }
 
 func (s StringSet) Get(str string) (bool, bool) {
@@ -104,24 +94,6 @@ func (s StringSet) AddWithConsider(str string, consider bool) bool {
 
 func (s StringSet) Remove(str string) {
 	delete(s, str)
-}
-
-// AddAll adds all entries to the set, optionally considering existing entries.
-// It returns the number of entries that were already in the set.
-func (s StringSet) AddAll(entries []string, consider bool) int {
-	alreadyExist := 0
-	for _, entry := range entries {
-		if !s.AddWithConsider(entry, consider) {
-			alreadyExist++
-		}
-	}
-	return alreadyExist
-}
-
-func (s StringSet) RemoveAll(entries []string) {
-	for _, entry := range entries {
-		s.Remove(entry)
-	}
 }
 
 func (s StringSet) ToSlice() []string {
@@ -328,21 +300,6 @@ func IsIPv6(line string) bool {
 	return ip != nil && ip.To4() == nil
 }
 
-// IsCIDR checks if a string is a valid CIDR notation address.
-//
-// Parameters:
-//   - line: The string to check
-//
-// Returns:
-//   - true if the string is a valid CIDR address, false otherwise
-func IsCIDR(line string) bool {
-	ipAddr, ipNet, err := net.ParseCIDR(line)
-	if err != nil {
-		return false
-	}
-	return ipAddr != nil && ipNet != nil
-}
-
 // GetTimestamp returns the current time formatted according to the application's standard timestamp format.
 //
 // Returns:
@@ -394,127 +351,6 @@ func WriteArchiveFile(logger *multilog.Logger, destPath string, src io.Reader) e
 
 func StringInSlice(str string, slice []string) bool {
 	return NewStringSet(slice).Contains(str)
-}
-
-// FindOverlap finds the overlap between two files and returns the overlapping content.
-// It reads both files, ignores comments, and identifies common lines.
-//
-// Parameters:
-//   - logger: Logger for recording operations and errors
-//   - file1: Path to the first file
-//   - file2: Path to the second file
-//
-// Returns:
-//   - A slice of strings representing the overlapping content
-//   - The number of non-comment lines in file1
-//   - The number of non-comment lines in file2
-//
-// Optimized FindOverlap: uses bufio.Scanner and fast comment detection for performance
-func FindOverlap(logger *multilog.Logger, file1, file2 string) ([]string, int, int) {
-	set := make(map[string]struct{})
-	count1 := 0
-
-	f1, err := os.Open(file1)
-	if err != nil {
-		logger.Errorf("Reading file error: %v (file: %s)", err, file1)
-		return nil, 0, 0
-	}
-	defer CloseFile(logger, f1)
-
-	scanner1 := bufio.NewScanner(f1)
-	for scanner1.Scan() {
-		line := scanner1.Text()
-		if !isCommentFast(line) {
-			set[line] = struct{}{}
-			count1++
-		}
-	}
-	if scanErr := scanner1.Err(); scanErr != nil {
-		logger.Errorf("Reading file error: %v (file: %s)", scanErr, file1)
-		return nil, 0, 0
-	}
-
-	var overlap []string
-	count2 := 0
-	f2, err := os.Open(file2)
-	if err != nil {
-		logger.Errorf("Reading file error: %v (file: %s)", err, file2)
-		return nil, 0, 0
-	}
-	defer CloseFile(logger, f2)
-
-	scanner2 := bufio.NewScanner(f2)
-	for scanner2.Scan() {
-		line := scanner2.Text()
-		if !isCommentFast(line) {
-			if _, ok := set[line]; ok {
-				overlap = append(overlap, line)
-			}
-			count2++
-		}
-	}
-	if err := scanner2.Err(); err != nil {
-		logger.Errorf("Reading file error: %v (file: %s)", err, file2)
-		return nil, 0, 0
-	}
-
-	return overlap, count1, count2
-}
-
-// Precompute fast lookup tables for comment prefixes
-var (
-	singleCharCommentPrefixes map[byte]struct{}
-	twoCharCommentPrefixes    map[string]struct{}
-	longCommentPrefixes       []string
-	commentPrefixInit         sync.Once
-)
-
-func initCommentPrefixTables() {
-	singleCharCommentPrefixes = make(map[byte]struct{})
-	twoCharCommentPrefixes = make(map[string]struct{})
-	for _, prefix := range constants.CommentPrefixes {
-		if len(prefix) == 1 {
-			singleCharCommentPrefixes[prefix[0]] = struct{}{}
-		} else if len(prefix) == 2 {
-			twoCharCommentPrefixes[prefix] = struct{}{}
-		} else if len(prefix) > 2 {
-			longCommentPrefixes = append(longCommentPrefixes, prefix)
-		}
-	}
-}
-
-// isCommentFast checks for all comment prefixes in constants.CommentPrefixes after a fast path
-func isCommentFast(line string) bool {
-	commentPrefixInit.Do(initCommentPrefixTables)
-	// Fast path: skip leading spaces, check for empty or comment prefix
-	i := 0
-	for i < len(line) && (line[i] == ' ' || line[i] == '\t') {
-		i++
-	}
-	if i == len(line) {
-		return true // empty or all whitespace
-	}
-	ch := line[i:]
-	if len(ch) == 0 {
-		return true
-	}
-	// Single-char prefix
-	if _, ok := singleCharCommentPrefixes[ch[0]]; ok {
-		return true
-	}
-	// Two-char prefix
-	if len(ch) > 1 {
-		if _, ok := twoCharCommentPrefixes[ch[:2]]; ok {
-			return true
-		}
-	}
-	// Long prefix fallback
-	for _, prefix := range longCommentPrefixes {
-		if strings.HasPrefix(ch, prefix) {
-			return true
-		}
-	}
-	return false
 }
 
 // IsDomain checks if a string is a valid domain name.
@@ -1465,21 +1301,6 @@ func IsAlphanumericWithUnderscoresAndDashes(s string) bool {
 	return match
 }
 
-// GetFileLastModifiedTime retrieves the last modified time of a file and formats it according to the
-// application's standard timestamp format.
-func GetFileLastModifiedTime(logger *multilog.Logger, filePath string) (string, error) {
-	fileInfo, err := os.Stat(filePath)
-	if err != nil {
-		logger.Errorf("Getting file info error: %v", err)
-		return "", err
-	}
-	return fileInfo.ModTime().Format(constants.TimestampFormat), nil
-}
-
-func LogMemStats(logger *multilog.Logger, prefix string) {
-	logger.Perff("%s", prefix)
-}
-
 // CapPreallocEntries limits the estimated entries to avoid excessive or insufficient allocation.
 func CapPreallocEntries(estimated int) int {
 	switch {
@@ -1712,20 +1533,4 @@ func GetFilesInDir(logger *multilog.Logger, dir string, patterns []string) ([]st
 // NewTestLogger creates a simple logger for test mode without requiring a config file.
 func NewTestLogger() *multilog.Logger {
 	return multilog.NewLogger()
-}
-
-func SplitAndSortCSV(csv string) []string {
-	if csv == "" {
-		return nil
-	}
-	parts := strings.Split(csv, ",")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			out = append(out, p)
-		}
-	}
-	sort.Strings(out)
-	return out
 }

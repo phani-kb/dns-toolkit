@@ -40,14 +40,6 @@ func TestNewStringSet(t *testing.T) {
 	assert.False(t, set.Contains("  "))
 }
 
-func TestNewStringSetWithCapacity(t *testing.T) {
-	t.Parallel()
-
-	set := NewStringSetWithCapacity(10)
-	assert.NotNil(t, set)
-	assert.Len(t, set, 0)
-}
-
 func TestStringSetOperations(t *testing.T) {
 	t.Parallel()
 
@@ -55,9 +47,6 @@ func TestStringSetOperations(t *testing.T) {
 
 	assert.True(t, set.Contains("apple"))
 	assert.False(t, set.Contains("cherry"))
-
-	assert.False(t, set.MustConsider("apple"))
-	assert.False(t, set.MustConsider("cherry"))
 
 	consider, found := set.Get("apple")
 	assert.True(t, found)
@@ -72,23 +61,16 @@ func TestStringSetOperations(t *testing.T) {
 
 	added := set.AddWithConsider("date", true)
 	assert.True(t, added)
-	assert.True(t, set.MustConsider("date"))
+	consider, _ = set.Get("date")
+	assert.True(t, consider)
 
 	added = set.AddWithConsider("date", false)
 	assert.False(t, added)
-	assert.False(t, set.MustConsider("date")) // Consider flag updated
+	consider, _ = set.Get("date")
+	assert.False(t, consider) // Consider flag updated
 
 	set.Remove("banana")
 	assert.False(t, set.Contains("banana"))
-
-	newEntries := []string{"grape", "apple", "kiwi"}
-	alreadyExist := set.AddAll(newEntries, true)
-	assert.Equal(t, 1, alreadyExist) // "apple" already existed
-	assert.True(t, set.MustConsider("grape"))
-	assert.True(t, set.MustConsider("kiwi"))
-
-	set.RemoveAll([]string{"grape", "nonexistent"})
-	assert.False(t, set.Contains("grape"))
 
 	slice := set.ToSlice()
 	assert.Contains(t, slice, "apple")
@@ -291,16 +273,6 @@ func TestFormatNameCounts(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("FormatNameCounts returned %v, want %v", got, want)
 	}
-}
-
-func TestLogMemStats(t *testing.T) {
-	t.Parallel()
-
-	logger := createTestLogger(t)
-
-	assert.NotPanics(t, func() {
-		LogMemStats(logger, "test-prefix")
-	})
 }
 
 func TestIsComment(t *testing.T) {
@@ -596,13 +568,6 @@ func TestCalculateChecksumFromContentAllAlgorithms(t *testing.T) {
 func TestAllRemainingEdgeCases(t *testing.T) {
 	t.Parallel()
 
-	logger := createTestLogger(t)
-	assert.NotPanics(t, func() {
-		LogMemStats(logger, "")
-		LogMemStats(logger, "test")
-		LogMemStats(logger, "very-long-prefix-string-that-might-cause-issues")
-	})
-
 	assert.True(t, len(constants.ArchiveExtensions) > 0)
 	for _, ext := range constants.ArchiveExtensions {
 		assert.True(t, strings.HasPrefix(ext, "."))
@@ -698,25 +663,6 @@ func TestIsAlphanumericWithUnderscoresAndDashes(t *testing.T) {
 	assert.False(t, IsAlphanumericWithUnderscoresAndDashes("invalid space"))
 	assert.False(t, IsAlphanumericWithUnderscoresAndDashes("invalid.dot"))
 	assert.False(t, IsAlphanumericWithUnderscoresAndDashes(""))
-}
-
-func TestGetFileLastModifiedTime(t *testing.T) {
-	t.Parallel()
-
-	logger := createTestLogger(t)
-
-	tmpDir := t.TempDir()
-	filePath := filepath.Join(tmpDir, "test-modified-time.txt")
-	err := os.WriteFile(filePath, []byte("test content"), 0o644)
-	require.NoError(t, err)
-
-	modTime, err := GetFileLastModifiedTime(logger, filePath)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, modTime)
-
-	nonExistentTime, err := GetFileLastModifiedTime(logger, filepath.Join(tmpDir, "non-existent.txt"))
-	assert.Error(t, err)
-	assert.Empty(t, nonExistentTime)
 }
 
 func TestEnsureDirectoryExists(t *testing.T) {
@@ -1082,54 +1028,6 @@ func TestIsIPv6(t *testing.T) {
 			result := IsIPv6(tt.input)
 			if result != tt.expected {
 				t.Errorf("IsIPv6(%q) = %v, want %v", tt.input, result, tt.expected)
-			}
-		})
-	}
-}
-
-func TestIsCIDR(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    string
-		expected bool
-	}{
-		{"Valid IPv4 CIDR - /24", "192.168.1.0/24", true},
-		{"Valid IPv4 CIDR - /32", "192.168.1.1/32", true},
-		{"Valid IPv4 CIDR - /0", "0.0.0.0/0", true},
-		{"Valid IPv4 CIDR - /16", "10.0.0.0/16", true},
-		{"Valid IPv4 CIDR - /8", "172.16.0.0/8", true},
-		{"Valid IPv4 CIDR - localhost", "127.0.0.1/32", true},
-
-		{"Valid IPv6 CIDR - /64", "2001:db8::/64", true},
-		{"Valid IPv6 CIDR - /128", "::1/128", true},
-		{"Valid IPv6 CIDR - /0", "::/0", true},
-		{"Valid IPv6 CIDR - /32", "2001:db8:85a3::/32", true},
-		{"Valid IPv6 CIDR - full notation", "2001:0db8:85a3:0000:0000:8a2e:0370:7334/128", true},
-
-		{"Invalid - empty string", "", false},
-		{"Invalid - just IP without prefix", "192.168.1.1", false},
-		{"Invalid - IPv6 without prefix", "::1", false},
-		{"Invalid - invalid IP", "256.1.1.1/24", false},
-		{"Invalid - negative prefix", "192.168.1.0/-1", false},
-		{"Invalid - IPv4 prefix too large", "192.168.1.0/33", false},
-		{"Invalid - IPv6 prefix too large", "::1/129", false},
-		{"Invalid - no IP before slash", "/24", false},
-		{"Invalid - no prefix after slash", "192.168.1.0/", false},
-		{"Invalid - multiple slashes", "192.168.1.0/24/8", false},
-		{"Invalid - text prefix", "192.168.1.0/abc", false},
-		{"Invalid - domain with CIDR", "example.com/24", false},
-		{"Invalid - IPv4 with port and CIDR", "192.168.1.1:8080/24", false},
-		{"Invalid - IPv6 with brackets", "[::1]/128", false},
-		{"Invalid - spaces", " 192.168.1.0/24 ", false},
-		{"Invalid - decimal prefix", "192.168.1.0/24.5", false},
-		{"Invalid - invalid IPv6", "2001:0db8:85a3::8a2e::7334/64", false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := IsCIDR(tt.input)
-			if result != tt.expected {
-				t.Errorf("IsCIDR(%q) = %v, want %v", tt.input, result, tt.expected)
 			}
 		})
 	}

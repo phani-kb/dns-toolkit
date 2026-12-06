@@ -9,37 +9,9 @@ import (
 	"slices"
 	"strings"
 
-	c "github.com/phani-kb/dns-toolkit/internal/common"
 	"github.com/phani-kb/dns-toolkit/internal/constants"
 	"github.com/phani-kb/multilog"
 )
-
-// SaveSummary saves a single summary object to the specified file.
-// This is a convenience function that calls SaveSummaries with a slice containing only the provided summary.
-//
-// Type Parameters:
-//   - T: The type of the summary object
-//
-// Parameters:
-//   - logger: Logger for recording operations and errors
-//   - summary: The summary object to save
-//   - summaryFile: Path where the summary will be saved
-//   - lessFunc: Function for sorting summaries
-//
-// Returns:
-//   - The number of summaries written to the file
-func SaveSummary[T any](
-	logger *multilog.Logger,
-	summary T,
-	summaryFile string,
-	lessFunc func(i, j T) bool,
-) int {
-	summariesCount, err := SaveSummaries(logger, []T{summary}, summaryFile, lessFunc)
-	if err != nil {
-		logger.Errorf("Failed to save summary: %v", err)
-	}
-	return summariesCount
-}
 
 // SaveSummaries saves multiple summary objects to a JSON file.
 // The summaries are sorted using the provided comparison function before being saved.
@@ -218,30 +190,4 @@ func GetFoldersToArchive(logger *multilog.Logger, folders map[string]string) map
 	}
 
 	return result
-}
-
-func GetFilesFromSummaries[T any](summaries []T, summaryType string) map[string]T {
-	files := make(map[string]T)
-	for _, summary := range summaries {
-		if file := getFilePathForSummary(summary, summaryType); file != "" {
-			files[file] = summary
-		}
-	}
-	return files
-}
-
-func getFilePathForSummary[T any](summary T, summaryType string) string {
-	switch summaryType {
-	case constants.SummaryTypeConsolidated,
-		constants.SummaryTypeConsolidatedGroups,
-		constants.SummaryTypeConsolidatedCategories:
-		if s, ok := any(summary).(c.ConsolidatedSummary); ok {
-			return s.Filepath
-		}
-	case constants.SummaryTypeTop:
-		if s, ok := any(summary).(c.TopSummary); ok {
-			return s.Filepath
-		}
-	}
-	return ""
 }
