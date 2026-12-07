@@ -22,5 +22,5 @@ type Downloader interface {
 	// Name is a method to return the name of the downloader
 	Name() string
 
-	ShouldDownload(logger *multilog.Logger, summaryFile string, file c.DownloadFile) bool
+	ShouldDownload(logger *multilog.Logger, file c.DownloadFile) bool
 }

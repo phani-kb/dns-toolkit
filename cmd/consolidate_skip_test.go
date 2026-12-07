@@ -39,15 +39,10 @@ func TestSkipGeneralConsolidationFeature(t *testing.T) {
 		},
 	}
 
-	sourceConfigs := []config.SourcesConfig{sourcesConfig}
-
 	t.Run("General consolidation excludes skip_general_consolidation sources", func(t *testing.T) {
 		generalSources := sourcesConfig.GetSourcesForGeneralConsolidation(appConfig.DNSToolkit.SourceFilters)
 		assert.Len(t, generalSources, 1)
 		assert.Equal(t, "regular-source", generalSources[0].Name)
-
-		assert.True(t, config.IsEnabledSourceForConsolidation("regular-source", sourceConfigs, appConfig, "general"))
-		assert.False(t, config.IsEnabledSourceForConsolidation("large-source", sourceConfigs, appConfig, "general"))
 	})
 
 	t.Run("Groups consolidation includes skip_general_consolidation sources", func(t *testing.T) {
@@ -60,17 +55,11 @@ func TestSkipGeneralConsolidationFeature(t *testing.T) {
 		}
 		assert.True(t, sourceNames["regular-source"])
 		assert.True(t, sourceNames["large-source"])
-
-		assert.True(t, config.IsEnabledSourceForConsolidation("regular-source", sourceConfigs, appConfig, "groups"))
-		assert.True(t, config.IsEnabledSourceForConsolidation("large-source", sourceConfigs, appConfig, "groups"))
 	})
 
 	t.Run("Categories consolidation includes skip_general_consolidation sources", func(t *testing.T) {
 		categoriesSources := sourcesConfig.GetSourcesForCategoriesConsolidation(appConfig.DNSToolkit.SourceFilters)
 		assert.Len(t, categoriesSources, 2)
-
-		assert.True(t, config.IsEnabledSourceForConsolidation("regular-source", sourceConfigs, appConfig, "categories"))
-		assert.True(t, config.IsEnabledSourceForConsolidation("large-source", sourceConfigs, appConfig, "categories"))
 	})
 
 	t.Run("Source methods work correctly", func(t *testing.T) {
@@ -115,34 +104,20 @@ func TestSkipGroupsConsolidationFlag(t *testing.T) {
 		},
 	}
 
-	sourceConfigs := []config.SourcesConfig{sourcesConfig}
-
 	t.Run("Groups consolidation excludes skip_groups_consolidation sources", func(t *testing.T) {
 		groupsSources := sourcesConfig.GetSourcesForGroupsConsolidation(appConfig.DNSToolkit.SourceFilters)
 		assert.Len(t, groupsSources, 1)
 		assert.Equal(t, "normal-source", groupsSources[0].Name)
-
-		assert.True(t, config.IsEnabledSourceForConsolidation("normal-source", sourceConfigs, appConfig, "groups"))
-		assert.False(t, config.IsEnabledSourceForConsolidation("no-groups-source", sourceConfigs, appConfig, "groups"))
 	})
 
 	t.Run("General consolidation includes skip_groups_consolidation sources", func(t *testing.T) {
 		generalSources := sourcesConfig.GetSourcesForGeneralConsolidation(appConfig.DNSToolkit.SourceFilters)
 		assert.Len(t, generalSources, 2)
-
-		assert.True(t, config.IsEnabledSourceForConsolidation("normal-source", sourceConfigs, appConfig, "general"))
-		assert.True(t, config.IsEnabledSourceForConsolidation("no-groups-source", sourceConfigs, appConfig, "general"))
 	})
 
 	t.Run("Categories consolidation includes skip_groups_consolidation sources", func(t *testing.T) {
 		categoriesSources := sourcesConfig.GetSourcesForCategoriesConsolidation(appConfig.DNSToolkit.SourceFilters)
 		assert.Len(t, categoriesSources, 2)
-
-		assert.True(t, config.IsEnabledSourceForConsolidation("normal-source", sourceConfigs, appConfig, "categories"))
-		assert.True(
-			t,
-			config.IsEnabledSourceForConsolidation("no-groups-source", sourceConfigs, appConfig, "categories"),
-		)
 	})
 
 	t.Run("Source funcs", func(t *testing.T) {
@@ -189,40 +164,20 @@ func TestSkipCategoriesConsolidationFlag(t *testing.T) {
 		},
 	}
 
-	sourceConfigs := []config.SourcesConfig{sourcesConfig}
-
 	t.Run("Categories consolidation excludes skip_categories_consolidation sources", func(t *testing.T) {
 		categoriesSources := sourcesConfig.GetSourcesForCategoriesConsolidation(appConfig.DNSToolkit.SourceFilters)
 		assert.Len(t, categoriesSources, 1)
 		assert.Equal(t, "normal-source", categoriesSources[0].Name)
-
-		assert.True(t, config.IsEnabledSourceForConsolidation("normal-source", sourceConfigs, appConfig, "categories"))
-		assert.False(
-			t,
-			config.IsEnabledSourceForConsolidation("no-categories-source", sourceConfigs, appConfig, "categories"),
-		)
 	})
 
 	t.Run("General consolidation includes skip_categories_consolidation sources", func(t *testing.T) {
 		generalSources := sourcesConfig.GetSourcesForGeneralConsolidation(appConfig.DNSToolkit.SourceFilters)
 		assert.Len(t, generalSources, 2)
-
-		assert.True(t, config.IsEnabledSourceForConsolidation("normal-source", sourceConfigs, appConfig, "general"))
-		assert.True(
-			t,
-			config.IsEnabledSourceForConsolidation("no-categories-source", sourceConfigs, appConfig, "general"),
-		)
 	})
 
 	t.Run("Groups consolidation includes skip_categories_consolidation sources", func(t *testing.T) {
 		groupsSources := sourcesConfig.GetSourcesForGroupsConsolidation(appConfig.DNSToolkit.SourceFilters)
 		assert.Len(t, groupsSources, 2)
-
-		assert.True(t, config.IsEnabledSourceForConsolidation("normal-source", sourceConfigs, appConfig, "groups"))
-		assert.True(
-			t,
-			config.IsEnabledSourceForConsolidation("no-categories-source", sourceConfigs, appConfig, "groups"),
-		)
 	})
 
 	t.Run("Source funcs", func(t *testing.T) {
@@ -273,8 +228,6 @@ func TestAllSkipConsolidationFlags(t *testing.T) {
 		},
 	}
 
-	sourceConfigs := []config.SourcesConfig{sourcesConfig}
-
 	t.Run("Source that skips all consolidation types", func(t *testing.T) {
 		generalSources := sourcesConfig.GetSourcesForGeneralConsolidation(appConfig.DNSToolkit.SourceFilters)
 		assert.Len(t, generalSources, 1)
@@ -287,13 +240,6 @@ func TestAllSkipConsolidationFlags(t *testing.T) {
 		categoriesSources := sourcesConfig.GetSourcesForCategoriesConsolidation(appConfig.DNSToolkit.SourceFilters)
 		assert.Len(t, categoriesSources, 1)
 		assert.Equal(t, "normal-source", categoriesSources[0].Name)
-
-		assert.False(t, config.IsEnabledSourceForConsolidation("skip-all-source", sourceConfigs, appConfig, "general"))
-		assert.False(t, config.IsEnabledSourceForConsolidation("skip-all-source", sourceConfigs, appConfig, "groups"))
-		assert.False(
-			t,
-			config.IsEnabledSourceForConsolidation("skip-all-source", sourceConfigs, appConfig, "categories"),
-		)
 	})
 
 	t.Run("Source skip methods work correctly", func(t *testing.T) {

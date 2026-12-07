@@ -1,7 +1,7 @@
 package utils
 
 import (
-	"encoding/json"
+	"compress/gzip"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,7 +11,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/phani-kb/multilog"
 	"github.com/stretchr/testify/assert"
@@ -41,14 +40,6 @@ func TestNewStringSet(t *testing.T) {
 	assert.False(t, set.Contains("  "))
 }
 
-func TestNewStringSetWithCapacity(t *testing.T) {
-	t.Parallel()
-
-	set := NewStringSetWithCapacity(10)
-	assert.NotNil(t, set)
-	assert.Len(t, set, 0)
-}
-
 func TestStringSetOperations(t *testing.T) {
 	t.Parallel()
 
@@ -56,9 +47,6 @@ func TestStringSetOperations(t *testing.T) {
 
 	assert.True(t, set.Contains("apple"))
 	assert.False(t, set.Contains("cherry"))
-
-	assert.False(t, set.MustConsider("apple"))
-	assert.False(t, set.MustConsider("cherry"))
 
 	consider, found := set.Get("apple")
 	assert.True(t, found)
@@ -73,23 +61,16 @@ func TestStringSetOperations(t *testing.T) {
 
 	added := set.AddWithConsider("date", true)
 	assert.True(t, added)
-	assert.True(t, set.MustConsider("date"))
+	consider, _ = set.Get("date")
+	assert.True(t, consider)
 
 	added = set.AddWithConsider("date", false)
 	assert.False(t, added)
-	assert.False(t, set.MustConsider("date")) // Consider flag updated
+	consider, _ = set.Get("date")
+	assert.False(t, consider) // Consider flag updated
 
 	set.Remove("banana")
 	assert.False(t, set.Contains("banana"))
-
-	newEntries := []string{"grape", "apple", "kiwi"}
-	alreadyExist := set.AddAll(newEntries, true)
-	assert.Equal(t, 1, alreadyExist) // "apple" already existed
-	assert.True(t, set.MustConsider("grape"))
-	assert.True(t, set.MustConsider("kiwi"))
-
-	set.RemoveAll([]string{"grape", "nonexistent"})
-	assert.False(t, set.Contains("grape"))
 
 	slice := set.ToSlice()
 	assert.Contains(t, slice, "apple")
@@ -264,73 +245,6 @@ func TestCloseBody(t *testing.T) {
 	CloseBody(logger, tempFile)
 }
 
-func TestShouldDownloadSource(t *testing.T) {
-	t.Parallel()
-
-	logger := createTestLogger(t)
-
-	result := ShouldDownloadSource(logger, "/nonexistent/file", "test-source")
-	assert.True(t, result) // Should return true when file doesn't exist (no previous download)
-
-	tempFile, err := os.CreateTemp("", "test_summary")
-	require.NoError(t, err)
-	defer func() {
-		if err := os.Remove(tempFile.Name()); err != nil {
-			t.Logf("Failed to remove temp file: %v", err)
-		}
-	}()
-
-	writeSummary := func(lastDownloadTimestamp, frequency string) {
-		summaries := []c.DownloadSummary{
-			{
-				Name:                  "test-source",
-				LastDownloadTimestamp: lastDownloadTimestamp,
-				Frequency:             frequency,
-			},
-		}
-		data, err := json.Marshal(summaries)
-		require.NoError(t, err)
-		err = os.WriteFile(tempFile.Name(), data, 0644)
-		require.NoError(t, err)
-	}
-
-	writeSummary("", constants.FrequencyDaily)
-	result = ShouldDownloadSource(logger, tempFile.Name(), "test-source")
-	assert.True(t, result) // Should download when timestamp is empty
-
-	writeSummary("0001-01-01T00:00:00Z", constants.FrequencyDaily)
-	result = ShouldDownloadSource(logger, tempFile.Name(), "test-source")
-	assert.True(t, result) // Should download when timestamp is zero
-
-	writeSummary("invalid-timestamp", constants.FrequencyDaily)
-	result = ShouldDownloadSource(logger, tempFile.Name(), "test-source")
-	assert.False(t, result) // Should return false when timestamp is invalid
-
-	recentTime := time.Now().Add(-1 * time.Hour).Format(constants.TimestampFormat)
-	writeSummary(recentTime, constants.FrequencyDaily)
-	result = ShouldDownloadSource(logger, tempFile.Name(), "test-source")
-	assert.False(t, result) // Should not download when recent
-
-	oldTime := time.Now().Add(-25 * time.Hour).Format(constants.TimestampFormat)
-	writeSummary(oldTime, constants.FrequencyDaily)
-	result = ShouldDownloadSource(logger, tempFile.Name(), "test-source")
-	assert.True(t, result) // Should download when old enough
-
-	weekOldTime := time.Now().Add(-8 * 24 * time.Hour).Format(constants.TimestampFormat)
-	writeSummary(weekOldTime, constants.FrequencyWeekly)
-	result = ShouldDownloadSource(logger, tempFile.Name(), "test-source")
-	assert.True(t, result) // Should download when week has passed
-
-	monthOldTime := time.Now().Add(-31 * 24 * time.Hour).Format(constants.TimestampFormat)
-	writeSummary(monthOldTime, constants.FrequencyMonthly)
-	result = ShouldDownloadSource(logger, tempFile.Name(), "test-source")
-	assert.True(t, result) // Should download when month has passed
-
-	writeSummary(oldTime, "unknown")
-	result = ShouldDownloadSource(logger, tempFile.Name(), "test-source")
-	assert.True(t, result) // Should download with unknown frequency defaulting to daily
-}
-
 func TestCaseInsensitiveLess(t *testing.T) {
 	if !CaseInsensitiveLess("apple", "Banana") {
 		t.Fatalf("expected apple < Banana (case-insensitive)")
@@ -359,16 +273,6 @@ func TestFormatNameCounts(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("FormatNameCounts returned %v, want %v", got, want)
 	}
-}
-
-func TestLogMemStats(t *testing.T) {
-	t.Parallel()
-
-	logger := createTestLogger(t)
-
-	assert.NotPanics(t, func() {
-		LogMemStats(logger, "test-prefix")
-	})
 }
 
 func TestIsComment(t *testing.T) {
@@ -468,41 +372,6 @@ func TestReadEntriesFromFile(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestReadEntriesFromFileWithPool(t *testing.T) {
-	t.Parallel()
-
-	logger := createTestLogger(t)
-
-	tempFile, err := os.CreateTemp("", "test_read_entries_pool")
-	require.NoError(t, err)
-	defer func() {
-		if err := os.Remove(tempFile.Name()); err != nil {
-			t.Logf("Failed to remove temp file: %v", err)
-		}
-	}()
-
-	content := "example.com\nexample.org\nexample.com"
-	_, err = tempFile.WriteString(content)
-	require.NoError(t, err)
-	err = tempFile.Close()
-	require.NoError(t, err)
-
-	pool := NewDTEntryPool()
-	entries, duplicates, err := ReadEntriesFromFileWithPool(logger, tempFile.Name(), pool)
-	assert.NoError(t, err)
-	assert.Len(t, entries, 2)
-	assert.Equal(t, 1, duplicates)
-
-	pool = NewDTEntryPool()
-	entries2, duplicates2, err := ReadEntriesFromFileWithPool(logger, tempFile.Name(), pool)
-	assert.NoError(t, err)
-	assert.Len(t, entries2, len(entries))
-	assert.Contains(t, entries2, "example.com")
-	assert.Contains(t, entries2, "example.org")
-	assert.Equal(t, duplicates, duplicates2)
-	assert.Greater(t, pool.Size(), 0)
-}
-
 func TestGetMapKeys(t *testing.T) {
 	t.Parallel()
 
@@ -548,7 +417,7 @@ func TestCopySourceToTarget(t *testing.T) {
 	}(sourceDir)
 
 	sourceFile := sourceDir + "/source.txt"
-	err = os.WriteFile(sourceFile, []byte("test content"), 0644)
+	err = os.WriteFile(sourceFile, []byte("test content"), 0o644)
 	require.NoError(t, err)
 
 	targetDir, err := os.MkdirTemp("", "test_copy_target")
@@ -579,8 +448,7 @@ func TestCopySourceToTarget(t *testing.T) {
 
 	target.SourceFile = "nonexistent.txt"
 	err = CopySourceToTarget(logger, target)
-	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "source file not found")
+	assert.NoError(t, err)
 }
 
 func TestCopySourceToTargetComprehensive(t *testing.T) {
@@ -590,13 +458,13 @@ func TestCopySourceToTargetComprehensive(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	sourceFolder := filepath.Join(tmpDir, "source")
-	err := os.MkdirAll(sourceFolder, 0755)
+	err := os.MkdirAll(sourceFolder, 0o755)
 	require.NoError(t, err)
 
 	sourceFile := "source.txt"
 	sourceContent := "test source content"
 	sourceFilePath := filepath.Join(sourceFolder, sourceFile)
-	err = os.WriteFile(sourceFilePath, []byte(sourceContent), 0644)
+	err = os.WriteFile(sourceFilePath, []byte(sourceContent), 0o644)
 	require.NoError(t, err)
 
 	target := c.DownloadTarget{
@@ -607,7 +475,7 @@ func TestCopySourceToTargetComprehensive(t *testing.T) {
 	}
 
 	err = CopySourceToTarget(logger, target)
-	assert.Error(t, err)
+	assert.NoError(t, err)
 
 	targetFolder := filepath.Join(tmpDir, "target", "nested")
 	target = c.DownloadTarget{
@@ -623,6 +491,30 @@ func TestCopySourceToTargetComprehensive(t *testing.T) {
 	targetContent, err := os.ReadFile(filepath.Join(targetFolder, "target.txt"))
 	assert.NoError(t, err)
 	assert.Equal(t, sourceContent, string(targetContent))
+}
+
+func TestCopySourceToTargetMissingFile(t *testing.T) {
+	t.Parallel()
+
+	logger := createTestLogger(t)
+	tmpDir := t.TempDir()
+
+	sourceFolder := filepath.Join(tmpDir, "download")
+	err := os.MkdirAll(sourceFolder, 0o755)
+	require.NoError(t, err)
+
+	target := c.DownloadTarget{
+		SourceFolder: sourceFolder,
+		SourceFile:   "missing.csv",
+		TargetFolder: filepath.Join(tmpDir, "target"),
+		TargetFile:   "output.csv",
+	}
+
+	err = CopySourceToTarget(logger, target)
+	assert.NoError(t, err)
+
+	_, err = os.Stat(filepath.Join(tmpDir, "target", "output.csv"))
+	assert.True(t, os.IsNotExist(err))
 }
 
 func TestSaveFileErrorCases(t *testing.T) {
@@ -642,7 +534,7 @@ func TestSaveFileErrorCases(t *testing.T) {
 	assert.Error(t, err)
 
 	dirPath := filepath.Join(tmpDir, "directory")
-	err = os.Mkdir(dirPath, 0755)
+	err = os.Mkdir(dirPath, 0o755)
 	require.NoError(t, err)
 
 	reader = strings.NewReader("test content")
@@ -676,13 +568,6 @@ func TestCalculateChecksumFromContentAllAlgorithms(t *testing.T) {
 func TestAllRemainingEdgeCases(t *testing.T) {
 	t.Parallel()
 
-	logger := createTestLogger(t)
-	assert.NotPanics(t, func() {
-		LogMemStats(logger, "")
-		LogMemStats(logger, "test")
-		LogMemStats(logger, "very-long-prefix-string-that-might-cause-issues")
-	})
-
 	assert.True(t, len(constants.ArchiveExtensions) > 0)
 	for _, ext := range constants.ArchiveExtensions {
 		assert.True(t, strings.HasPrefix(ext, "."))
@@ -715,58 +600,6 @@ func TestAllRemainingEdgeCases(t *testing.T) {
 	}
 }
 
-func TestEntryPoolInternBoundaryConditions(t *testing.T) {
-	t.Parallel()
-
-	pool := NewDTEntryPool()
-
-	minLengthString := "123456" // Exactly 6 characters
-	interned := pool.Intern(minLengthString)
-	assert.Equal(t, minLengthString, interned)
-	assert.Equal(t, 1, pool.Size()) // Should be added to pool
-
-	maxLengthString := strings.Repeat("a", 255) // Exactly 255 characters
-	interned = pool.Intern(maxLengthString)
-	assert.Equal(t, maxLengthString, interned)
-	assert.Equal(t, 2, pool.Size()) // Should be added to pool
-
-	belowMinString := "12345" // 5 characters
-	interned = pool.Intern(belowMinString)
-	assert.Equal(t, belowMinString, interned)
-	assert.Equal(t, 2, pool.Size()) // Should not be added to pool
-
-	aboveMaxString := strings.Repeat("a", 256) // 256 characters
-	interned = pool.Intern(aboveMaxString)
-	assert.Equal(t, aboveMaxString, interned)
-	assert.Equal(t, 2, pool.Size()) // Should not be added to pool
-}
-
-func TestSummaryUtilsErrorHandling(t *testing.T) {
-	t.Parallel()
-
-	logger := createTestLogger(t)
-
-	tempFile, err := os.CreateTemp("", "test_summary_permission")
-	require.NoError(t, err)
-	defer func() {
-		if err := os.Remove(tempFile.Name()); err != nil {
-			t.Logf("Failed to remove temp file: %v", err)
-		}
-	}()
-
-	validJSON := `[{"name": "test", "lastDownloadTimestamp": "20230101_120000"}]`
-	err = os.WriteFile(tempFile.Name(), []byte(validJSON), 0644)
-	require.NoError(t, err)
-
-	summary, err := GetLastSummary[c.DownloadSummary](logger, tempFile.Name(), "test")
-	assert.NoError(t, err)
-	assert.Equal(t, "test", summary.Name)
-
-	summary, err = GetLastSummary[c.DownloadSummary](logger, tempFile.Name(), "nonexistent")
-	assert.NoError(t, err)
-	assert.Equal(t, "", summary.Name) // Should be zero value
-}
-
 func TestCapPreallocEntriesExactBoundaries(t *testing.T) {
 	t.Parallel()
 
@@ -797,21 +630,21 @@ func TestExtractArchiveErrorCases(t *testing.T) {
 
 	tmpDir := t.TempDir()
 	invalidPath := filepath.Join(tmpDir, "invalid.xyz")
-	err = os.WriteFile(invalidPath, []byte("not an archive"), 0644)
+	err = os.WriteFile(invalidPath, []byte("not an archive"), 0o644)
 	require.NoError(t, err)
 
 	err = ExtractArchive(logger, invalidPath, t.TempDir())
 	assert.Error(t, err)
 
 	invalidZip := filepath.Join(tmpDir, "invalid.zip")
-	err = os.WriteFile(invalidZip, []byte("not a zip file"), 0644)
+	err = os.WriteFile(invalidZip, []byte("not a zip file"), 0o644)
 	require.NoError(t, err)
 
 	err = ExtractArchive(logger, invalidZip, t.TempDir())
 	assert.Error(t, err)
 
 	invalidTarGz := filepath.Join(tmpDir, "invalid.tar.gz")
-	err = os.WriteFile(invalidTarGz, []byte("not a tar.gz file"), 0644)
+	err = os.WriteFile(invalidTarGz, []byte("not a tar.gz file"), 0o644)
 	require.NoError(t, err)
 
 	err = ExtractArchive(logger, invalidTarGz, t.TempDir())
@@ -830,25 +663,6 @@ func TestIsAlphanumericWithUnderscoresAndDashes(t *testing.T) {
 	assert.False(t, IsAlphanumericWithUnderscoresAndDashes("invalid space"))
 	assert.False(t, IsAlphanumericWithUnderscoresAndDashes("invalid.dot"))
 	assert.False(t, IsAlphanumericWithUnderscoresAndDashes(""))
-}
-
-func TestGetFileLastModifiedTime(t *testing.T) {
-	t.Parallel()
-
-	logger := createTestLogger(t)
-
-	tmpDir := t.TempDir()
-	filePath := filepath.Join(tmpDir, "test-modified-time.txt")
-	err := os.WriteFile(filePath, []byte("test content"), 0644)
-	require.NoError(t, err)
-
-	modTime, err := GetFileLastModifiedTime(logger, filePath)
-	assert.NoError(t, err)
-	assert.NotEmpty(t, modTime)
-
-	nonExistentTime, err := GetFileLastModifiedTime(logger, filepath.Join(tmpDir, "non-existent.txt"))
-	assert.Error(t, err)
-	assert.Empty(t, nonExistentTime)
 }
 
 func TestEnsureDirectoryExists(t *testing.T) {
@@ -917,19 +731,19 @@ func TestExtractArchiveTarGz(t *testing.T) {
 
 	testContent := "test content for extraction"
 	testDir := filepath.Join(tmpDir, "source")
-	err := os.MkdirAll(testDir, 0755)
+	err := os.MkdirAll(testDir, 0o755)
 	require.NoError(t, err)
 
 	testFilePath := filepath.Join(testDir, "testfile.txt")
-	err = os.WriteFile(testFilePath, []byte(testContent), 0644)
+	err = os.WriteFile(testFilePath, []byte(testContent), 0o644)
 	require.NoError(t, err)
 
 	nestedDir := filepath.Join(testDir, "nested")
-	err = os.MkdirAll(nestedDir, 0755)
+	err = os.MkdirAll(nestedDir, 0o755)
 	require.NoError(t, err)
 
 	nestedFilePath := filepath.Join(nestedDir, "nestedfile.txt")
-	err = os.WriteFile(nestedFilePath, []byte("nested content"), 0644)
+	err = os.WriteFile(nestedFilePath, []byte("nested content"), 0o644)
 	require.NoError(t, err)
 
 	cmd := fmt.Sprintf("cd %s && tar -czf %s source/", tmpDir, tarGzPath)
@@ -960,19 +774,19 @@ func TestExtractArchiveZip(t *testing.T) {
 
 	testContent := "test content for extraction"
 	testDir := filepath.Join(tmpDir, "source")
-	err := os.MkdirAll(testDir, 0755)
+	err := os.MkdirAll(testDir, 0o755)
 	require.NoError(t, err)
 
 	testFilePath := filepath.Join(testDir, "testfile.txt")
-	err = os.WriteFile(testFilePath, []byte(testContent), 0644)
+	err = os.WriteFile(testFilePath, []byte(testContent), 0o644)
 	require.NoError(t, err)
 
 	nestedDir := filepath.Join(testDir, "nested")
-	err = os.MkdirAll(nestedDir, 0755)
+	err = os.MkdirAll(nestedDir, 0o755)
 	require.NoError(t, err)
 
 	nestedFilePath := filepath.Join(nestedDir, "nestedfile.txt")
-	err = os.WriteFile(nestedFilePath, []byte("nested content"), 0644)
+	err = os.WriteFile(nestedFilePath, []byte("nested content"), 0o644)
 	require.NoError(t, err)
 
 	cmd := fmt.Sprintf("cd %s && zip -r %s source/", tmpDir, zipPath)
@@ -990,6 +804,143 @@ func TestExtractArchiveZip(t *testing.T) {
 	nestedExtractedContent, err := os.ReadFile(filepath.Join(outputDir, "source", "nested", "nestedfile.txt"))
 	assert.NoError(t, err)
 	assert.Equal(t, "nested content", string(nestedExtractedContent))
+}
+
+func TestExtractArchiveGz(t *testing.T) {
+	t.Parallel()
+
+	logger := createTestLogger(t)
+
+	tmpDir := t.TempDir()
+
+	gzPath := filepath.Join(tmpDir, "Test.gz")
+	testContent := "test content for gz extraction"
+
+	gzFile, err := os.Create(gzPath)
+	require.NoError(t, err)
+
+	gw := gzip.NewWriter(gzFile)
+	gw.Name = "trails.csv"
+	_, err = gw.Write([]byte(testContent))
+	require.NoError(t, err)
+	require.NoError(t, gw.Close())
+	require.NoError(t, gzFile.Close())
+
+	outputDir := filepath.Join(tmpDir, "output")
+	err = ExtractArchive(logger, gzPath, outputDir)
+	assert.NoError(t, err)
+
+	extractedContent, err := os.ReadFile(filepath.Join(outputDir, "trails.csv"))
+	assert.NoError(t, err)
+	assert.Equal(t, testContent, string(extractedContent))
+
+	subfolderContent, err := os.ReadFile(filepath.Join(outputDir, "Test", "trails.csv"))
+	assert.NoError(t, err)
+	assert.Equal(t, testContent, string(subfolderContent))
+}
+
+func TestExtractArchiveGzNoHeader(t *testing.T) {
+	t.Parallel()
+
+	logger := createTestLogger(t)
+
+	tmpDir := t.TempDir()
+
+	gzPath := filepath.Join(tmpDir, "sample.txt.gz")
+	testContent := "test content without header"
+
+	gzFile, err := os.Create(gzPath)
+	require.NoError(t, err)
+
+	gw := gzip.NewWriter(gzFile)
+	_, err = gw.Write([]byte(testContent))
+	require.NoError(t, err)
+	require.NoError(t, gw.Close())
+	require.NoError(t, gzFile.Close())
+
+	outputDir := filepath.Join(tmpDir, "output")
+	err = ExtractArchive(logger, gzPath, outputDir)
+	assert.NoError(t, err)
+
+	extractedContent, err := os.ReadFile(filepath.Join(outputDir, "sample.txt"))
+	assert.NoError(t, err)
+	assert.Equal(t, testContent, string(extractedContent))
+}
+
+func TestExtractArchiveGzWithTargetFiles(t *testing.T) {
+	t.Parallel()
+
+	logger := createTestLogger(t)
+
+	tmpDir := t.TempDir()
+
+	gzPath := filepath.Join(tmpDir, "Test.gz")
+	testContent := "test content for target file gz extraction"
+
+	gzFile, err := os.Create(gzPath)
+	require.NoError(t, err)
+
+	gw := gzip.NewWriter(gzFile)
+	_, err = gw.Write([]byte(testContent))
+	require.NoError(t, err)
+	require.NoError(t, gw.Close())
+	require.NoError(t, gzFile.Close())
+
+	outputDir := filepath.Join(tmpDir, "output")
+	err = ExtractArchive(logger, gzPath, outputDir, "trails.csv")
+	assert.NoError(t, err)
+
+	extractedContent, err := os.ReadFile(filepath.Join(outputDir, "trails.csv"))
+	assert.NoError(t, err)
+	assert.Equal(t, testContent, string(extractedContent))
+
+	subfolderContent, err := os.ReadFile(filepath.Join(outputDir, "Test", "trails.csv"))
+	assert.NoError(t, err)
+	assert.Equal(t, testContent, string(subfolderContent))
+}
+
+func TestExtractArchiveWithTargetFilesFilter(t *testing.T) {
+	t.Parallel()
+
+	logger := createTestLogger(t)
+
+	tmpDir := t.TempDir()
+
+	testDir := filepath.Join(tmpDir, "source")
+	err := os.MkdirAll(testDir, 0o755)
+	require.NoError(t, err)
+
+	wantedFile := filepath.Join(testDir, "wanted.txt")
+	err = os.WriteFile(wantedFile, []byte("wanted content"), 0o644)
+	require.NoError(t, err)
+
+	unwantedFile := filepath.Join(testDir, "unwanted.txt")
+	err = os.WriteFile(unwantedFile, []byte("unwanted content"), 0o644)
+	require.NoError(t, err)
+
+	tarGzPath := filepath.Join(tmpDir, "test_filter.tar.gz")
+	cmd := fmt.Sprintf("cd %s && tar -czf %s source/", tmpDir, tarGzPath)
+	_, err = exec.Command("bash", "-c", cmd).Output()
+	require.NoError(t, err)
+
+	outputDirTar := filepath.Join(tmpDir, "output_tar")
+	err = ExtractArchive(logger, tarGzPath, outputDirTar, "source/wanted.txt")
+	assert.NoError(t, err)
+
+	assert.FileExists(t, filepath.Join(outputDirTar, "source", "wanted.txt"))
+	assert.NoFileExists(t, filepath.Join(outputDirTar, "source", "unwanted.txt"))
+
+	zipPath := filepath.Join(tmpDir, "test_filter.zip")
+	cmd = fmt.Sprintf("cd %s && zip -r %s source/", tmpDir, zipPath)
+	_, err = exec.Command("bash", "-c", cmd).Output()
+	require.NoError(t, err)
+
+	outputDirZip := filepath.Join(tmpDir, "output_zip")
+	err = ExtractArchive(logger, zipPath, outputDirZip, "source/wanted.txt")
+	assert.NoError(t, err)
+
+	assert.FileExists(t, filepath.Join(outputDirZip, "source", "wanted.txt"))
+	assert.NoFileExists(t, filepath.Join(outputDirZip, "source", "unwanted.txt"))
 }
 
 func TestFindProjectRoot(t *testing.T) {
@@ -1077,54 +1028,6 @@ func TestIsIPv6(t *testing.T) {
 			result := IsIPv6(tt.input)
 			if result != tt.expected {
 				t.Errorf("IsIPv6(%q) = %v, want %v", tt.input, result, tt.expected)
-			}
-		})
-	}
-}
-
-func TestIsCIDR(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    string
-		expected bool
-	}{
-		{"Valid IPv4 CIDR - /24", "192.168.1.0/24", true},
-		{"Valid IPv4 CIDR - /32", "192.168.1.1/32", true},
-		{"Valid IPv4 CIDR - /0", "0.0.0.0/0", true},
-		{"Valid IPv4 CIDR - /16", "10.0.0.0/16", true},
-		{"Valid IPv4 CIDR - /8", "172.16.0.0/8", true},
-		{"Valid IPv4 CIDR - localhost", "127.0.0.1/32", true},
-
-		{"Valid IPv6 CIDR - /64", "2001:db8::/64", true},
-		{"Valid IPv6 CIDR - /128", "::1/128", true},
-		{"Valid IPv6 CIDR - /0", "::/0", true},
-		{"Valid IPv6 CIDR - /32", "2001:db8:85a3::/32", true},
-		{"Valid IPv6 CIDR - full notation", "2001:0db8:85a3:0000:0000:8a2e:0370:7334/128", true},
-
-		{"Invalid - empty string", "", false},
-		{"Invalid - just IP without prefix", "192.168.1.1", false},
-		{"Invalid - IPv6 without prefix", "::1", false},
-		{"Invalid - invalid IP", "256.1.1.1/24", false},
-		{"Invalid - negative prefix", "192.168.1.0/-1", false},
-		{"Invalid - IPv4 prefix too large", "192.168.1.0/33", false},
-		{"Invalid - IPv6 prefix too large", "::1/129", false},
-		{"Invalid - no IP before slash", "/24", false},
-		{"Invalid - no prefix after slash", "192.168.1.0/", false},
-		{"Invalid - multiple slashes", "192.168.1.0/24/8", false},
-		{"Invalid - text prefix", "192.168.1.0/abc", false},
-		{"Invalid - domain with CIDR", "example.com/24", false},
-		{"Invalid - IPv4 with port and CIDR", "192.168.1.1:8080/24", false},
-		{"Invalid - IPv6 with brackets", "[::1]/128", false},
-		{"Invalid - spaces", " 192.168.1.0/24 ", false},
-		{"Invalid - decimal prefix", "192.168.1.0/24.5", false},
-		{"Invalid - invalid IPv6", "2001:0db8:85a3::8a2e::7334/64", false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := IsCIDR(tt.input)
-			if result != tt.expected {
-				t.Errorf("IsCIDR(%q) = %v, want %v", tt.input, result, tt.expected)
 			}
 		})
 	}
@@ -1377,26 +1280,7 @@ func TestForceCopySourceToTarget(t *testing.T) {
 
 	target.SourceFile = "nonexistent.txt"
 	err = ForceCopySourceToTarget(logger, target)
-	assert.Error(t, err)
-}
-
-func TestGetTestDataDir(t *testing.T) {
-	logger := createTestLogger(t)
-
-	result := getTestDataDir(logger)
-
-	assert.Contains(t, result, "testdata")
-	assert.NotEmpty(t, result)
-
-	_, err := os.Stat(result)
-	if os.IsNotExist(err) {
-		err = os.MkdirAll(result, 0755)
-		assert.NoError(t, err)
-
-		defer func() {
-			_ = os.RemoveAll(result)
-		}()
-	}
+	assert.NoError(t, err)
 }
 
 func TestExpandIpv4Cidr(t *testing.T) {
@@ -1511,7 +1395,7 @@ func TestGetFilesInDir(t *testing.T) {
 	tempDir := t.TempDir()
 
 	subDir := filepath.Join(tempDir, "subdir")
-	err := os.MkdirAll(subDir, 0755)
+	err := os.MkdirAll(subDir, 0o755)
 	require.NoError(t, err)
 
 	testFiles := map[string]string{
@@ -1521,7 +1405,7 @@ func TestGetFilesInDir(t *testing.T) {
 
 	for relPath, content := range testFiles {
 		fullPath := filepath.Join(tempDir, relPath)
-		err := os.WriteFile(fullPath, []byte(content), 0644)
+		err := os.WriteFile(fullPath, []byte(content), 0o644)
 		require.NoError(t, err)
 	}
 
@@ -1616,11 +1500,11 @@ func TestIsDomain_IDNA(t *testing.T) {
 		{"ace in middle", "example.xn--fiqs8s", true},
 	}
 
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got := IsDomain(c.input)
-			if got != c.want {
-				t.Fatalf("IsDomain(%q) = %v, want %v", c.input, got, c.want)
+	for _, cc := range cases {
+		t.Run(cc.name, func(t *testing.T) {
+			got := IsDomain(cc.input)
+			if got != cc.want {
+				t.Fatalf("IsDomain(%q) = %v, want %v", cc.input, got, cc.want)
 			}
 		})
 	}

@@ -28,7 +28,7 @@ func TestCopyFile(t *testing.T) {
 	dstFile := filepath.Join(tempDir, "destination.txt")
 
 	testContent := "This is test content for file copying"
-	err = os.WriteFile(srcFile, []byte(testContent), 0644)
+	err = os.WriteFile(srcFile, []byte(testContent), 0o644)
 	require.NoError(t, err)
 
 	err = CopyFile(logger, srcFile, dstFile)
@@ -43,124 +43,6 @@ func TestCopyFile(t *testing.T) {
 
 	err = CopyFile(logger, srcFile, "/non/existent/dir/file.txt")
 	assert.Error(t, err)
-}
-
-func TestFindOverlap(t *testing.T) {
-	t.Parallel()
-
-	logger := createTestLogger(t)
-
-	tempDir, err := os.MkdirTemp("", "test_overlap_*")
-	require.NoError(t, err)
-	defer func(path string) {
-		err := os.RemoveAll(path)
-		if err != nil {
-			t.Logf("Failed to remove temp directory: %v", err)
-		}
-	}(tempDir)
-
-	file1 := filepath.Join(tempDir, "file1.txt")
-	file2 := filepath.Join(tempDir, "file2.txt")
-
-	content1 := `# Comment in file 1
-domain1.com
-domain2.com
-domain3.com
-unique1.com`
-
-	content2 := `# Comment in file 2
-domain2.com
-domain3.com
-domain4.com
-unique2.com`
-
-	err = os.WriteFile(file1, []byte(content1), 0644)
-	require.NoError(t, err)
-
-	err = os.WriteFile(file2, []byte(content2), 0644)
-	require.NoError(t, err)
-
-	overlap, count1, count2 := FindOverlap(logger, file1, file2)
-
-	// domain2.com and domain3.com overlapping
-	assert.Len(t, overlap, 2)
-	assert.Contains(t, overlap, "domain2.com")
-	assert.Contains(t, overlap, "domain3.com")
-
-	assert.Equal(t, 4, count1) // 4 non-comment lines in file1
-	assert.Equal(t, 4, count2) // 4 non-comment lines in file2
-
-	overlap, count1, count2 = FindOverlap(logger, "/non/existent/file.txt", file2)
-	assert.Nil(t, overlap)
-	assert.Equal(t, 0, count1)
-	assert.Equal(t, 0, count2)
-
-	emptyFile1 := filepath.Join(tempDir, "empty1.txt")
-	emptyFile2 := filepath.Join(tempDir, "empty2.txt")
-	err = os.WriteFile(emptyFile1, []byte(""), 0644)
-	require.NoError(t, err)
-	err = os.WriteFile(emptyFile2, []byte(""), 0644)
-	require.NoError(t, err)
-
-	overlap, count1, count2 = FindOverlap(logger, emptyFile1, emptyFile2)
-	assert.Len(t, overlap, 0)
-	assert.Equal(t, 0, count1)
-	assert.Equal(t, 0, count2)
-}
-
-func TestInitCommentPrefixTablesAndIsCommentFast(t *testing.T) {
-	t.Parallel()
-
-	testLines := []string{
-		"# Hash comment",
-		"// Slash comment",
-		"; Semicolon comment",
-		"! Exclamation comment",
-		"regular line",
-		"#comment",
-	}
-
-	expectedResults := []bool{
-		true,  // # Hash comment
-		true,  // // Slash comment
-		true,  // ; Semicolon comment
-		true,  // ! Exclamation comment
-		false, // regular line
-		true,  // #comment
-	}
-
-	for i, line := range testLines {
-		result := isCommentFast(line)
-		assert.Equal(t, expectedResults[i], result, "Line should be detected correctly: %s", line)
-	}
-}
-
-func TestIsCommentFast(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		line     string
-		expected bool
-	}{
-		{"# This is a comment", true},
-		{"// This is a comment", true},
-		{"; This is a comment", true},
-		{"! This is a comment", true},
-		{"domain.com", false},
-		{"", true}, // Empty lines are treated as comments
-		{"  # Indented comment", true},
-		{"#comment", true},
-		{"//comment", true},
-		{";comment", true},
-		{"!comment", true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.line, func(t *testing.T) {
-			result := isCommentFast(tt.line)
-			assert.Equal(t, tt.expected, result, "Line: %q", tt.line)
-		})
-	}
 }
 
 func TestIsDomain(t *testing.T) {
@@ -209,6 +91,31 @@ func TestIsDomain(t *testing.T) {
 		t.Run(tt.input, func(t *testing.T) {
 			result := IsDomain(tt.input)
 			assert.Equal(t, tt.expected, result, "Input: %q", tt.input)
+		})
+	}
+}
+
+func TestLooksLikeIPAddressCandidate(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		input    string
+		expected bool
+	}{
+		{input: "", expected: false},
+		{input: "example.com", expected: false},
+		{input: "sub.domain.net", expected: false},
+		{input: "192.168.1.1", expected: true},
+		{input: "10.0.0.1", expected: true},
+		{input: "2001:db8::1", expected: true},
+		{input: "fe80::1", expected: true},
+		{input: "123.abc.45.67", expected: false},
+		{input: "abc:def::1", expected: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.input, func(t *testing.T) {
+			assert.Equal(t, tt.expected, looksLikeIPAddressCandidate(tt.input))
 		})
 	}
 }
@@ -333,7 +240,7 @@ func TestExtractTarGzErrorCases(t *testing.T) {
 	assert.Error(t, err)
 
 	invalidFile := filepath.Join(tempDir, "invalid.tar.gz")
-	err = os.WriteFile(invalidFile, []byte("not a tar.gz file"), 0644)
+	err = os.WriteFile(invalidFile, []byte("not a tar.gz file"), 0o644)
 	require.NoError(t, err)
 
 	err = extractTarGz(logger, invalidFile, tempDir)
@@ -365,7 +272,7 @@ func TestExtractZipErrorCases(t *testing.T) {
 	assert.Error(t, err)
 
 	invalidFile := filepath.Join(tempDir, "invalid.zip")
-	err = os.WriteFile(invalidFile, []byte("not a zip file"), 0644)
+	err = os.WriteFile(invalidFile, []byte("not a zip file"), 0o644)
 	require.NoError(t, err)
 
 	err = extractZip(logger, invalidFile, tempDir)
@@ -373,7 +280,7 @@ func TestExtractZipErrorCases(t *testing.T) {
 }
 
 func createMinimalTarGz(filename string) error {
-	return os.WriteFile(filename, []byte{}, 0644)
+	return os.WriteFile(filename, []byte{}, 0o644)
 }
 
 func TestWriteValidEntriesToFile(t *testing.T) {

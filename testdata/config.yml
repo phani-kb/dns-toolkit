@@ -6,15 +6,12 @@ application:
 dns_toolkit:
   max_retries: 3
   skip_name_special_chars_check: true
+  database:
+    path: testdata/dns-toolkit.db
   folders:
     download: testdata/download
     processed: testdata/processed
-    consolidated: testdata/consolidated
     summary: testdata/summary
-    overlap: testdata/overlap
-    top: testdata/top
-    consolidated_groups: testdata/consolidated_groups
-    consolidated_categories: testdata/consolidated_categories
     archive: testdata/archive
     backup: testdata/backup
     output: testdata/output

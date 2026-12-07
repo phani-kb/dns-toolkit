@@ -75,22 +75,4 @@ func (pr *ProcessorRegistry) GetProcessor(sourceType, listType string) (Processo
 	return processor, ok
 }
 
-// ListProcessors returns a copy of all registered processors.
-// The returned map is a clone of the registry, so modifications to it
-// won't affect the actual registry.
-//
-// Returns:
-//   - A map of composite keys (sourceType:listType) to processors
-func (pr *ProcessorRegistry) ListProcessors() map[string]Processor {
-	pr.registryMutex.RLock()
-	defer pr.registryMutex.RUnlock()
-
-	// Create a manual copy for compatibility with Go versions before 1.21
-	result := make(map[string]Processor, len(pr.customProcessorRegistry))
-	for k, v := range pr.customProcessorRegistry {
-		result[k] = v
-	}
-	return result
-}
-
 var Processors = NewProcessorRegistry()

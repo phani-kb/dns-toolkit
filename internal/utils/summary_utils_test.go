@@ -12,82 +12,6 @@ import (
 	c "github.com/phani-kb/dns-toolkit/internal/common"
 )
 
-func TestGetLastSummary(t *testing.T) {
-	t.Parallel()
-
-	logger := multilog.NewLogger()
-
-	summary, err := GetLastSummary[c.DownloadSummary](logger, "/nonexistent/file", "test-source")
-	assert.NoError(t, err)
-	assert.Equal(t, c.DownloadSummary{}, summary)
-
-	tempFile, err := os.CreateTemp("", "test_summary")
-	require.NoError(t, err)
-	defer func() {
-		if err := os.Remove(tempFile.Name()); err != nil {
-			t.Logf("Failed to remove temp file: %v", err)
-		}
-	}()
-
-	err = os.WriteFile(tempFile.Name(), []byte("[]"), 0644)
-	require.NoError(t, err)
-
-	summary, err = GetLastSummary[c.DownloadSummary](logger, tempFile.Name(), "test-source")
-	assert.NoError(t, err)
-	assert.Equal(t, c.DownloadSummary{}, summary)
-
-	summaries := []c.DownloadSummary{
-		{
-			Name:                  "test-source",
-			LastDownloadTimestamp: "2023-06-01T10:00:00Z",
-			Frequency:             "daily",
-		},
-		{
-			Name:                  "other-source",
-			LastDownloadTimestamp: "2023-06-01T11:00:00Z",
-			Frequency:             "weekly",
-		},
-	}
-
-	data, err := json.Marshal(summaries)
-	require.NoError(t, err)
-
-	err = os.WriteFile(tempFile.Name(), data, 0644)
-	require.NoError(t, err)
-
-	summary, err = GetLastSummary[c.DownloadSummary](logger, tempFile.Name(), "test-source")
-	assert.NoError(t, err)
-	assert.Equal(t, "test-source", summary.Name)
-	assert.Equal(t, "daily", summary.Frequency)
-
-	summary, err = GetLastSummary[c.DownloadSummary](logger, tempFile.Name(), "non-existent")
-	assert.NoError(t, err)
-	assert.Equal(t, c.DownloadSummary{}, summary)
-
-	err = os.WriteFile(tempFile.Name(), []byte("invalid json"), 0644)
-	require.NoError(t, err)
-
-	summary, err = GetLastSummary[c.DownloadSummary](logger, tempFile.Name(), "test-source")
-	assert.Error(t, err)
-	assert.Equal(t, c.DownloadSummary{}, summary)
-
-	processedSummaries := []c.ProcessedSummary{
-		{
-			Name: "processed-source",
-		},
-	}
-
-	processedData, err := json.Marshal(processedSummaries)
-	require.NoError(t, err)
-
-	err = os.WriteFile(tempFile.Name(), processedData, 0644)
-	require.NoError(t, err)
-
-	processedSummary, err := GetLastSummary[c.ProcessedSummary](logger, tempFile.Name(), "processed-source")
-	assert.NoError(t, err)
-	assert.Equal(t, "processed-source", processedSummary.Name)
-}
-
 func TestGetSummaryFiles(t *testing.T) {
 	t.Parallel()
 
@@ -126,7 +50,7 @@ func TestGetSummaryFiles(t *testing.T) {
 	data, err := json.Marshal(summaries)
 	require.NoError(t, err)
 
-	err = os.WriteFile(tempFile.Name(), data, 0644)
+	err = os.WriteFile(tempFile.Name(), data, 0o644)
 	require.NoError(t, err)
 
 	files, err = GetSummaryFiles(
@@ -153,7 +77,7 @@ func TestGetSummaryFiles(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Len(t, files, 0)
 
-	err = os.WriteFile(tempFile.Name(), []byte("invalid json"), 0644)
+	err = os.WriteFile(tempFile.Name(), []byte("invalid json"), 0o644)
 	require.NoError(t, err)
 
 	files, err = GetSummaryFiles(
@@ -210,4 +134,22 @@ func TestDetermineSummaryTypeFromPath(t *testing.T) {
 			assert.Equal(t, tt.expectedType, got)
 		})
 	}
+}
+
+func TestGetFoldersToArchive(t *testing.T) {
+	logger := multilog.NewLogger()
+	folders := map[string]string{
+		"download": "/tmp/download",
+	}
+	result := GetFoldersToArchive(logger, folders)
+	assert.Len(t, result, 1)
+}
+
+func TestGetFoldersToArchiveUnknown(t *testing.T) {
+	logger := multilog.NewLogger()
+	folders := map[string]string{
+		"unknown": "/tmp/unknown",
+	}
+	result := GetFoldersToArchive(logger, folders)
+	assert.Len(t, result, 0)
 }

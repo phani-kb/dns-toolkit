@@ -9,37 +9,9 @@ import (
 	"slices"
 	"strings"
 
-	c "github.com/phani-kb/dns-toolkit/internal/common"
 	"github.com/phani-kb/dns-toolkit/internal/constants"
 	"github.com/phani-kb/multilog"
 )
-
-// SaveSummary saves a single summary object to the specified file.
-// This is a convenience function that calls SaveSummaries with a slice containing only the provided summary.
-//
-// Type Parameters:
-//   - T: The type of the summary object
-//
-// Parameters:
-//   - logger: Logger for recording operations and errors
-//   - summary: The summary object to save
-//   - summaryFile: Path where the summary will be saved
-//   - lessFunc: Function for sorting summaries
-//
-// Returns:
-//   - The number of summaries written to the file
-func SaveSummary[T any](
-	logger *multilog.Logger,
-	summary T,
-	summaryFile string,
-	lessFunc func(i, j T) bool,
-) int {
-	summariesCount, err := SaveSummaries(logger, []T{summary}, summaryFile, lessFunc)
-	if err != nil {
-		logger.Errorf("Failed to save summary: %v", err)
-	}
-	return summariesCount
-}
 
 // SaveSummaries saves multiple summary objects to a JSON file.
 // The summaries are sorted using the provided comparison function before being saved.
@@ -144,53 +116,6 @@ func SaveSummaries[T any](
 	return len(summaries), nil
 }
 
-func GetLastSummary[T any](logger *multilog.Logger, summaryFile string, sourceName string) (T, error) {
-	var zeroValue T
-	logger.Debugf("Getting last summary from file: %s", summaryFile)
-	if _, err := os.Stat(summaryFile); err != nil {
-		if os.IsNotExist(err) {
-			logger.Debugf("Summary file does not exist: %s", summaryFile)
-			return zeroValue, nil
-		}
-		logger.Errorf("Error checking file: %v (file: %s)", err, summaryFile)
-		return zeroValue, err
-	}
-	content, err := os.ReadFile(summaryFile)
-	if err != nil {
-		logger.Errorf("Reading file error: %v (file: %s)", err, summaryFile)
-		return zeroValue, err
-	}
-
-	var summaries []T
-	if err := json.Unmarshal(content, &summaries); err != nil {
-		logger.Errorf("Unmarshalling JSON error: %v", err)
-		return zeroValue, err
-	}
-
-	if len(summaries) == 0 {
-		logger.Debugf("No summaries found")
-		return zeroValue, nil
-	}
-
-	for _, summary := range summaries {
-		switch v := any(summary).(type) {
-		case c.DownloadSummary:
-			if v.Name == sourceName {
-				return summary, nil
-			}
-		case c.ProcessedSummary:
-			if v.Name == sourceName {
-				return summary, nil
-			}
-		default:
-			logger.Errorf("Unknown summary type: %T", summary)
-		}
-	}
-
-	logger.Debugf("No summary found for source: %s", sourceName)
-	return zeroValue, nil
-}
-
 // GetSummaryFiles is a generic function that retrieves files from a summary file
 func GetSummaryFiles[T any](
 	logger *multilog.Logger,
@@ -265,30 +190,4 @@ func GetFoldersToArchive(logger *multilog.Logger, folders map[string]string) map
 	}
 
 	return result
-}
-
-func GetFilesFromSummaries[T any](summaries []T, summaryType string) map[string]T {
-	files := make(map[string]T)
-	for _, summary := range summaries {
-		if file := getFilePathForSummary(summary, summaryType); file != "" {
-			files[file] = summary
-		}
-	}
-	return files
-}
-
-func getFilePathForSummary[T any](summary T, summaryType string) string {
-	switch summaryType {
-	case constants.SummaryTypeConsolidated,
-		constants.SummaryTypeConsolidatedGroups,
-		constants.SummaryTypeConsolidatedCategories:
-		if s, ok := any(summary).(c.ConsolidatedSummary); ok {
-			return s.Filepath
-		}
-	case constants.SummaryTypeTop:
-		if s, ok := any(summary).(c.TopSummary); ok {
-			return s.Filepath
-		}
-	}
-	return ""
 }

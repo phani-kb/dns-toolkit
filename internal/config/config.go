@@ -1,18 +1,13 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 
-	c "github.com/phani-kb/dns-toolkit/internal/common"
 	"github.com/phani-kb/dns-toolkit/internal/constants"
-	u "github.com/phani-kb/dns-toolkit/internal/utils"
 	"github.com/phani-kb/multilog"
 	"gopkg.in/yaml.v2"
 )
@@ -37,41 +32,40 @@ type FilesChecksumConfig struct {
 	Enabled   bool   `yaml:"enabled"`
 }
 
+type downloadRateLimitConfig struct {
+	IntervalMs int `yaml:"interval_ms,omitempty"`
+	Burst      int `yaml:"burst,omitempty"`
+}
+
 type DatabaseConfig struct {
 	Path string `yaml:"path"`
 }
 
 type DNSToolkitConfig struct {
-	Database                  DatabaseConfig      `yaml:"database,omitempty"`
-	SourceFiles               []string            `yaml:"source_files"`
-	SkipCertVerificationHosts []string            `yaml:"skip_cert_verification_hosts,omitempty"`
-	Folders                   FoldersConfig       `yaml:"folders"`
-	SourceFilters             SourceFilters       `yaml:"source_filters"`
-	FilesChecksum             FilesChecksumConfig `yaml:"files_checksum"`
-	Override                  OverrideConfig      `yaml:"override,omitempty"`
-	MaxWorkers                int                 `yaml:"max_workers"`
-	MaxRetries                int                 `yaml:"max_retries"`
-	SkipUnchangedDownloads    bool                `yaml:"skip_unchanged_downloads"`
-	SkipCertVerification      bool                `yaml:"skip_cert_verification,omitempty"`
-	SkipNameSpecialCharsCheck bool                `yaml:"skip_name_special_chars_check,omitempty"`
-	MinOverlapPercent         float64             `yaml:"min_overlap_percent,omitempty"`
+	Database                  DatabaseConfig          `yaml:"database,omitempty"`
+	SourceFiles               []string                `yaml:"source_files"`
+	SkipCertVerificationHosts []string                `yaml:"skip_cert_verification_hosts,omitempty"`
+	Folders                   FoldersConfig           `yaml:"folders"`
+	SourceFilters             SourceFilters           `yaml:"source_filters"`
+	FilesChecksum             FilesChecksumConfig     `yaml:"files_checksum"`
+	Override                  OverrideConfig          `yaml:"override,omitempty"`
+	DownloadRateLimit         downloadRateLimitConfig `yaml:"download_rate_limit,omitempty"`
+	MaxWorkers                int                     `yaml:"max_workers"`
+	MaxRetries                int                     `yaml:"max_retries"`
+	SkipCertVerification      bool                    `yaml:"skip_cert_verification,omitempty"`
+	SkipNameSpecialCharsCheck bool                    `yaml:"skip_name_special_chars_check,omitempty"`
+	MinOverlapPercent         float64                 `yaml:"min_overlap_percent,omitempty"`
 }
 
 type OverrideConfig struct {
-	ConsolidatedFiles []FPath           `yaml:"consolidated_files"`
-	Thresholds        []ThresholdConfig `yaml:"thresholds"`
-	Enabled           bool              `yaml:"enabled"`
+	Thresholds []ThresholdConfig `yaml:"thresholds"`
+	Enabled    bool              `yaml:"enabled"`
 }
 
 type ThresholdConfig struct {
 	Name       string `yaml:"name"`
 	MinSources int    `yaml:"min_sources,omitempty"`
 	MaxSources int    `yaml:"max_sources,omitempty"`
-}
-
-type FPath struct {
-	Name string `yaml:"name"`
-	Path string `yaml:"path"`
 }
 
 func (dc *DNSToolkitConfig) Validate() error {
@@ -106,19 +100,13 @@ func validateSourceFile(sourceFile string) error {
 }
 
 type FoldersConfig struct {
-	Download               string `yaml:"download"`
-	Processed              string `yaml:"processed"`
-	Consolidated           string `yaml:"consolidated"`
-	Summary                string `yaml:"summary"`
-	Overlap                string `yaml:"overlap"`
-	Top                    string `yaml:"top"`
-	ConsolidatedGroups     string `yaml:"consolidated_groups"`
-	ConsolidatedCategories string `yaml:"consolidated_categories"`
-	Archive                string `yaml:"archive"`
-	Output                 string `yaml:"output"`
-	Summaries              string `yaml:"summaries"`
-	Backup                 string `yaml:"backup"`
-	Profiles               string `yaml:"profiles"`
+	Download  string `yaml:"download"`
+	Processed string `yaml:"processed"`
+	Summary   string `yaml:"summary"`
+	Archive   string `yaml:"archive"`
+	Output    string `yaml:"output"`
+	Summaries string `yaml:"summaries"`
+	Backup    string `yaml:"backup"`
 }
 
 type AppConfig struct { // nolint: govet
@@ -227,190 +215,4 @@ func IsEnabledSource(sourceName string, sourceConfigs []SourcesConfig, _ AppConf
 		}
 	}
 	return false
-}
-
-// IsEnabledSourceForConsolidation checks if a source is enabled for a specific consolidation type.
-// consolidationType can be "general", "groups", or "categories"
-func IsEnabledSourceForConsolidation(
-	sourceName string,
-	sourceConfigs []SourcesConfig,
-	appConfig AppConfig,
-	consolidationType string,
-) bool {
-	for _, sourcesConfig := range sourceConfigs {
-		var sources []Source
-		switch consolidationType {
-		case "general":
-			sources = sourcesConfig.GetSourcesForGeneralConsolidation(appConfig.DNSToolkit.SourceFilters)
-		case "groups":
-			sources = sourcesConfig.GetSourcesForGroupsConsolidation(appConfig.DNSToolkit.SourceFilters)
-		case "categories":
-			sources = sourcesConfig.GetSourcesForCategoriesConsolidation(appConfig.DNSToolkit.SourceFilters)
-		default:
-			// For unknown consolidation types, default to general consolidation behavior
-			sources = sourcesConfig.GetSourcesForGeneralConsolidation(appConfig.DNSToolkit.SourceFilters)
-		}
-
-		for _, source := range sources {
-			if source.Name == sourceName {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// GetProcessedSummaries reads the processed summaries from the default summary file and returns them along with the
-// generic source types.
-func GetProcessedSummaries(
-	logger *multilog.Logger,
-	sourcesConfigs []SourcesConfig,
-	appConfig AppConfig,
-) ([]c.ProcessedSummary, []string, []c.ProcessedFile) {
-	summaryFile := filepath.Join(constants.SummaryDir, constants.DefaultSummaryFiles["processed"])
-	content, err := os.ReadFile(summaryFile)
-	if err != nil {
-		logger.Errorf("Reading file %s: %v", summaryFile, err)
-		return nil, nil, nil
-	}
-
-	var summaries []c.ProcessedSummary
-	if err := json.Unmarshal(content, &summaries); err != nil {
-		logger.Errorf("Unmarshalling JSON: %v", err)
-		return nil, nil, nil
-	}
-	enabledSummaries := filterEnabledSummaries(
-		logger,
-		summaries,
-		sourcesConfigs,
-		appConfig,
-	)
-	sort.Slice(
-		enabledSummaries,
-		func(i, j int) bool { return u.CaseInsensitiveLess(enabledSummaries[i].Name, enabledSummaries[j].Name) },
-	)
-
-	genericSourceTypes := extractGenericSourceTypes(enabledSummaries)
-	processedFiles := GetAllProcessedFiles(enabledSummaries)
-	logger.Infof(
-		"Processed summaries count: %d, generic source types count: %d, files count: %d",
-		len(enabledSummaries),
-		len(genericSourceTypes),
-		len(processedFiles),
-	)
-
-	return enabledSummaries, genericSourceTypes, processedFiles
-}
-
-// GetProcessedSummariesForConsolidation reads the processed summaries and filters them based on consolidation type.
-// consolidationType can be "general", "groups", or "categories"
-func GetProcessedSummariesForConsolidation(
-	logger *multilog.Logger,
-	sourcesConfigs []SourcesConfig,
-	appConfig AppConfig,
-	consolidationType string,
-) ([]c.ProcessedSummary, []string, []c.ProcessedFile) {
-	summaryFile := filepath.Join(constants.SummaryDir, constants.DefaultSummaryFiles["processed"])
-	content, err := os.ReadFile(summaryFile)
-	if err != nil {
-		logger.Errorf("Reading file %s: %v", summaryFile, err)
-		return nil, nil, nil
-	}
-
-	var summaries []c.ProcessedSummary
-	if err := json.Unmarshal(content, &summaries); err != nil {
-		logger.Errorf("Unmarshalling JSON: %v", err)
-		return nil, nil, nil
-	}
-
-	enabledSummaries := filterEnabledSummariesForConsolidation(
-		logger,
-		summaries,
-		sourcesConfigs,
-		appConfig,
-		consolidationType,
-	)
-	sort.Slice(
-		enabledSummaries,
-		func(i, j int) bool { return u.CaseInsensitiveLess(enabledSummaries[i].Name, enabledSummaries[j].Name) },
-	)
-
-	genericSourceTypes := extractGenericSourceTypes(enabledSummaries)
-	processedFiles := GetAllProcessedFiles(enabledSummaries)
-	logger.Infof(
-		"Processed summaries count: %d, generic source types count: %d, files count: %d, consolidation type: %s",
-		len(enabledSummaries),
-		len(genericSourceTypes),
-		len(processedFiles),
-		consolidationType,
-	)
-
-	return enabledSummaries, genericSourceTypes, processedFiles
-}
-
-func GetAllProcessedFiles(
-	processedSummaries []c.ProcessedSummary,
-) []c.ProcessedFile {
-	var processedFiles []c.ProcessedFile
-	for _, summary := range processedSummaries {
-		processedFiles = append(processedFiles, summary.ValidFiles...)
-		processedFiles = append(processedFiles, summary.InvalidFiles...)
-	}
-	return processedFiles
-}
-
-func filterEnabledSummaries(
-	logger *multilog.Logger,
-	summaries []c.ProcessedSummary,
-	sourcesConfigs []SourcesConfig,
-	appConfig AppConfig,
-) []c.ProcessedSummary {
-	var enabledSummaries []c.ProcessedSummary
-	for _, summary := range summaries {
-		if IsEnabledSource(summary.Name, sourcesConfigs, appConfig) {
-			enabledSummaries = append(enabledSummaries, summary)
-		} else {
-			logger.Debugf("Skipping summary %s: not enabled", summary.Name)
-		}
-	}
-	return enabledSummaries
-}
-
-func filterEnabledSummariesForConsolidation(
-	logger *multilog.Logger,
-	summaries []c.ProcessedSummary,
-	sourcesConfigs []SourcesConfig,
-	appConfig AppConfig,
-	consolidationType string,
-) []c.ProcessedSummary {
-	var enabledSummaries []c.ProcessedSummary
-	for _, summary := range summaries {
-		if IsEnabledSourceForConsolidation(summary.Name, sourcesConfigs, appConfig, consolidationType) {
-			enabledSummaries = append(enabledSummaries, summary)
-		} else {
-			logger.Debugf("Skipping summary %s: not enabled for consolidation", summary.Name)
-		}
-	}
-	return enabledSummaries
-}
-
-func extractGenericSourceTypes(summaries []c.ProcessedSummary) []string {
-	sourceTypeMap := make(map[string]struct{})
-	for _, summary := range summaries {
-		for _, processedFile := range summary.ValidFiles {
-			genericSourceType := processedFile.GenericSourceType
-			sourceTypeMap[genericSourceType] = struct{}{}
-		}
-		for _, processedFile := range summary.InvalidFiles {
-			genericSourceType := processedFile.GenericSourceType
-			sourceTypeMap[genericSourceType] = struct{}{}
-		}
-	}
-
-	var genericSourceTypes []string
-	for sourceType := range sourceTypeMap {
-		genericSourceTypes = append(genericSourceTypes, sourceType)
-	}
-	u.SortCaseInsensitiveStrings(genericSourceTypes)
-	return genericSourceTypes
 }

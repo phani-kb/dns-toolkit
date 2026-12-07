@@ -5,677 +5,18 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"sort"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/phani-kb/dns-toolkit/internal/constants"
 	"github.com/phani-kb/multilog"
 
 	c "github.com/phani-kb/dns-toolkit/internal/common"
+	cfg "github.com/phani-kb/dns-toolkit/internal/config"
 	"github.com/stretchr/testify/assert"
 )
-
-func TestMergeSummaries(t *testing.T) {
-	t.Parallel()
-
-	existing := &c.ProcessedSummary{
-		Types: []c.SourceType{
-			{
-				Name: "domain",
-			},
-		},
-		ValidFiles: []c.ProcessedFile{
-			{
-				Name:              "test1",
-				GenericSourceType: "domain",
-				ListType:          "blocklist",
-				Filepath:          "/path/to/test1.txt",
-				NumberOfEntries:   5,
-				Valid:             true,
-			},
-		},
-		InvalidFiles: []c.ProcessedFile{
-			{
-				Name:              "test1",
-				GenericSourceType: "domain",
-				ListType:          "blocklist",
-				Filepath:          "/path/to/invalid1.txt",
-				NumberOfEntries:   2,
-				Valid:             false,
-			},
-		},
-		LastProcessedTimestamp: "2023-01-01T00:00:00Z",
-	}
-
-	newProcessedSummary := &c.ProcessedSummary{
-		Types: []c.SourceType{
-			{
-				Name: "ipv4",
-			},
-		},
-		ValidFiles: []c.ProcessedFile{
-			{
-				Name:              "test2",
-				GenericSourceType: "ipv4",
-				ListType:          "allowlist",
-				Filepath:          "/path/to/test2.txt",
-				NumberOfEntries:   8,
-				Valid:             true,
-			},
-		},
-		InvalidFiles: []c.ProcessedFile{
-			{
-				Name:              "test2",
-				GenericSourceType: "ipv4",
-				ListType:          "allowlist",
-				Filepath:          "/path/to/invalid2.txt",
-				NumberOfEntries:   3,
-				Valid:             false,
-			},
-		},
-		LastProcessedTimestamp: "2023-01-02T00:00:00Z",
-	}
-
-	mergeSummaries(existing, newProcessedSummary)
-
-	assert.Len(t, existing.Types, 2, "Should have 2 source types after merge")
-	assert.Len(t, existing.ValidFiles, 2, "Should have 2 valid files after merge")
-	assert.Len(t, existing.InvalidFiles, 2, "Should have 2 invalid files after merge")
-	assert.Equal(t, "2023-01-02T00:00:00Z", existing.LastProcessedTimestamp, "Timestamp should be updated to latest")
-}
-
-func TestMergeSourceTypes(t *testing.T) {
-	t.Parallel()
-
-	existing := []c.SourceType{
-		{
-			Name: "domain",
-		},
-	}
-
-	sourceTypes := []c.SourceType{
-		{
-			Name: "ipv4",
-		},
-		{
-			Name: "domain",
-		},
-	}
-
-	result := mergeSourceTypes(existing, sourceTypes)
-
-	assert.Len(t, result, 2, "Should have 2 source types after merge")
-
-	typeNames := make([]string, len(result))
-	for i, st := range result {
-		typeNames[i] = st.Name
-	}
-	assert.Contains(t, typeNames, "domain")
-	assert.Contains(t, typeNames, "ipv4")
-}
-
-func TestMergeProcessedFiles(t *testing.T) {
-	t.Parallel()
-
-	existing := []c.ProcessedFile{
-		{
-			Name:              "test1",
-			GenericSourceType: "domain",
-			ListType:          "blocklist",
-			Filepath:          "/path/to/test1.txt",
-			NumberOfEntries:   5,
-			Valid:             true,
-		},
-	}
-
-	processedFiles := []c.ProcessedFile{
-		{
-			Name:              "test2",
-			GenericSourceType: "ipv4",
-			ListType:          "allowlist",
-			Filepath:          "/path/to/test2.txt",
-			NumberOfEntries:   8,
-			Valid:             true,
-		},
-		{
-			Name:              "test1",
-			GenericSourceType: "domain",
-			ListType:          "blocklist",
-			Filepath:          "/path/to/test1_updated.txt",
-			NumberOfEntries:   3,
-			Valid:             false,
-		},
-	}
-
-	result := mergeProcessedFiles(existing, processedFiles)
-
-	assert.Len(t, result, 3, "Should have 3 processed files after merge")
-
-	filepaths := make([]string, len(result))
-	for i, pf := range result {
-		filepaths[i] = pf.Filepath
-	}
-	assert.Contains(t, filepaths, "/path/to/test1.txt")
-	assert.Contains(t, filepaths, "/path/to/test2.txt")
-	assert.Contains(t, filepaths, "/path/to/test1_updated.txt")
-}
-
-func TestCreateSummary(t *testing.T) {
-	tests := []struct {
-		expectedFields map[string]interface{}
-		name           string
-		sourceName     string
-		sourceTypes    []c.SourceType
-		validFiles     []c.ProcessedFile
-		invalidFiles   []c.ProcessedFile
-	}{
-		{
-			name:       "Basic summary creation",
-			sourceName: "test-source",
-			sourceTypes: []c.SourceType{
-				{
-					Name: "domain",
-					ListTypes: []c.ListType{
-						{Name: "blocklist", Disabled: false},
-					},
-				},
-			},
-			validFiles: []c.ProcessedFile{
-				{
-					Name:              "test-source",
-					GenericSourceType: "domain",
-					ListType:          "blocklist",
-					Filepath:          "/path/to/test.txt",
-					NumberOfEntries:   950,
-					Valid:             true,
-				},
-			},
-			invalidFiles: []c.ProcessedFile{},
-			expectedFields: map[string]interface{}{
-				"source_name": "test-source",
-			},
-		},
-		{
-			name:       "Empty summary creation",
-			sourceName: "empty-source",
-			sourceTypes: []c.SourceType{
-				{
-					Name: "domain",
-					ListTypes: []c.ListType{
-						{Name: "blocklist", Disabled: false},
-					},
-				},
-			},
-			validFiles:   []c.ProcessedFile{},
-			invalidFiles: []c.ProcessedFile{},
-			expectedFields: map[string]interface{}{
-				"source_name": "empty-source",
-			},
-		},
-		{
-			name:       "Large numbers",
-			sourceName: "large-source",
-			sourceTypes: []c.SourceType{
-				{
-					Name: "domain",
-					ListTypes: []c.ListType{
-						{Name: "blocklist", Disabled: false},
-					},
-				},
-				{
-					Name: "ipv4",
-					ListTypes: []c.ListType{
-						{Name: "blocklist", Disabled: false},
-					},
-				},
-			},
-			validFiles: []c.ProcessedFile{
-				{
-					Name:              "large-source",
-					GenericSourceType: "domain",
-					ListType:          "blocklist",
-					Filepath:          "/path/to/large.txt",
-					NumberOfEntries:   999500,
-					Valid:             true,
-				},
-			},
-			invalidFiles: []c.ProcessedFile{},
-			expectedFields: map[string]interface{}{
-				"source_name": "large-source",
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			summary := createSummary(tt.sourceName, tt.sourceTypes, tt.validFiles, tt.invalidFiles)
-
-			if summary.Name == "" {
-				t.Fatal("createSummary returned empty summary")
-			}
-
-			if summary.LastProcessedTimestamp == "" {
-				t.Error("LastProcessedTimestamp should not be empty")
-			}
-
-			_, err := time.Parse(constants.TimestampFormat, summary.LastProcessedTimestamp)
-			if err != nil {
-				t.Errorf("Invalid timestamp format: %v", err)
-			}
-
-			if summary.Name != tt.sourceName {
-				t.Errorf("Expected source name %s, got %s", tt.sourceName, summary.Name)
-			}
-			if len(summary.Types) != len(tt.sourceTypes) {
-				t.Errorf("Expected %d source types, got %d", len(tt.sourceTypes), len(summary.Types))
-			}
-			if len(summary.ValidFiles) != len(tt.validFiles) {
-				t.Errorf("Expected %d valid files, got %d", len(tt.validFiles), len(summary.ValidFiles))
-			}
-			if len(summary.InvalidFiles) != len(tt.invalidFiles) {
-				t.Errorf("Expected %d invalid files, got %d", len(tt.invalidFiles), len(summary.InvalidFiles))
-			}
-		})
-	}
-}
-
-func TestSaveEntries(t *testing.T) {
-	logger, _ := multilog.NewTestLogger(t)
-
-	tempDir, err := os.MkdirTemp("", "save_entries_test")
-	if err != nil {
-		t.Fatalf("Failed to create temp dir: %v", err)
-	}
-	defer func(path string) {
-		err := os.RemoveAll(path)
-		if err != nil {
-			t.Logf("Failed to remove temp directory: %v", err)
-		}
-	}(tempDir)
-
-	tests := []struct {
-		name              string
-		processedDir      string
-		sourceName        string
-		sourceType        string
-		listType          string
-		validEntries      []string
-		invalidEntries    []string
-		expectValidFile   bool
-		expectInvalidFile bool
-	}{
-		{
-			name:              "Save valid and invalid entries",
-			validEntries:      []string{"example.com", "test.org", "sample.net"},
-			invalidEntries:    []string{"invalid1", "invalid2"},
-			processedDir:      tempDir,
-			sourceName:        "test-source",
-			sourceType:        "domain",
-			listType:          "blocklist",
-			expectValidFile:   true,
-			expectInvalidFile: true,
-		},
-		{
-			name:              "Save only valid entries",
-			validEntries:      []string{"valid.com"},
-			invalidEntries:    []string{},
-			processedDir:      tempDir,
-			sourceName:        "valid-source",
-			sourceType:        "domain",
-			listType:          "blocklist",
-			expectValidFile:   true,
-			expectInvalidFile: false,
-		},
-		{
-			name:              "Save only invalid entries",
-			validEntries:      []string{},
-			invalidEntries:    []string{"invalid.com"},
-			processedDir:      tempDir,
-			sourceName:        "invalid-source",
-			sourceType:        "domain",
-			listType:          "blocklist",
-			expectValidFile:   false,
-			expectInvalidFile: true,
-		},
-		{
-			name:              "Save empty entries",
-			validEntries:      []string{},
-			invalidEntries:    []string{},
-			processedDir:      tempDir,
-			sourceName:        "empty-source",
-			sourceType:        "domain",
-			listType:          "blocklist",
-			expectValidFile:   false,
-			expectInvalidFile: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			validFilePath, invalidFilePath := saveEntries(logger, tt.processedDir, tt.sourceName,
-				tt.sourceType, tt.listType, tt.validEntries, tt.invalidEntries)
-
-			if tt.expectValidFile {
-				if validFilePath == "" {
-					t.Error("Expected valid file path but got empty string")
-				} else if _, err := os.Stat(validFilePath); os.IsNotExist(err) {
-					t.Errorf("Expected valid file to exist at %s but it doesn't", validFilePath)
-				}
-			} else {
-				if validFilePath != "" {
-					t.Errorf("Expected no valid file but got path: %s", validFilePath)
-				}
-			}
-
-			if tt.expectInvalidFile {
-				if invalidFilePath == "" {
-					t.Error("Expected invalid file path but got empty string")
-				} else if _, err := os.Stat(invalidFilePath); os.IsNotExist(err) {
-					t.Errorf("Expected invalid file to exist at %s but it doesn't", invalidFilePath)
-				}
-			} else {
-				if invalidFilePath != "" {
-					t.Errorf("Expected no invalid file but got path: %s", invalidFilePath)
-				}
-			}
-
-			if tt.expectValidFile && validFilePath != "" {
-				content, err := os.ReadFile(validFilePath)
-				if err != nil {
-					t.Errorf("Failed to read valid file: %v", err)
-				} else {
-					lines := strings.Split(strings.TrimSpace(string(content)), "\n")
-					// Remove empty lines
-					var nonEmptyLines []string
-					for _, line := range lines {
-						if strings.TrimSpace(line) != "" {
-							nonEmptyLines = append(nonEmptyLines, line)
-						}
-					}
-					if len(nonEmptyLines) != len(tt.validEntries) {
-						t.Errorf("Expected %d valid entries in file, got %d", len(tt.validEntries), len(nonEmptyLines))
-					}
-				}
-			}
-
-			if tt.expectInvalidFile && invalidFilePath != "" {
-				content, err := os.ReadFile(invalidFilePath)
-				if err != nil {
-					t.Errorf("Failed to read invalid file: %v", err)
-				} else {
-					lines := strings.Split(strings.TrimSpace(string(content)), "\n")
-					// Remove empty lines
-					var nonEmptyLines []string
-					for _, line := range lines {
-						if strings.TrimSpace(line) != "" {
-							nonEmptyLines = append(nonEmptyLines, line)
-						}
-					}
-					if len(nonEmptyLines) != len(tt.invalidEntries) {
-						t.Errorf("Expected %d invalid entries in file, got %d", len(tt.invalidEntries), len(nonEmptyLines))
-					}
-				}
-			}
-		})
-	}
-}
-
-func TestSaveToFile(t *testing.T) {
-	logger, _ := multilog.NewTestLogger(t)
-
-	tempDir, err := os.MkdirTemp("", "save_to_file_test")
-	if err != nil {
-		t.Fatalf("Failed to create temp dir: %v", err)
-	}
-	defer func(path string) {
-		err := os.RemoveAll(path)
-		if err != nil {
-			t.Logf("Failed to remove temp directory: %v", err)
-		}
-	}(tempDir)
-
-	tests := []struct {
-		setupFunc       func()
-		name            string
-		filePath        string
-		entries         []string
-		expectedContent []string
-		expectError     bool
-	}{
-		{
-			name:            "Save valid entries to file",
-			entries:         []string{"domain1.com", "domain2.org", "domain3.net"},
-			filePath:        filepath.Join(tempDir, "valid_domains.txt"),
-			expectError:     false,
-			expectedContent: []string{"domain1.com", "domain2.org", "domain3.net"},
-		},
-		{
-			name:            "Save empty entries",
-			entries:         []string{},
-			filePath:        filepath.Join(tempDir, "empty.txt"),
-			expectError:     false,
-			expectedContent: []string{},
-		},
-		{
-			name:            "Save single entry",
-			entries:         []string{"single.com"},
-			filePath:        filepath.Join(tempDir, "single.txt"),
-			expectError:     false,
-			expectedContent: []string{"single.com"},
-		},
-		{
-			name:            "Save entries with duplicates (should be sorted and deduplicated)",
-			entries:         []string{"zebra.com", "alpha.com", "beta.org", "alpha.com"},
-			filePath:        filepath.Join(tempDir, "sorted.txt"),
-			expectError:     false,
-			expectedContent: []string{"alpha.com", "beta.org", "zebra.com"}, // Sorted and deduplicated
-		},
-		{
-			name:     "Save to read-only directory",
-			entries:  []string{"test.com"},
-			filePath: filepath.Join(tempDir, "readonly", "test.txt"),
-			setupFunc: func() {
-				roDir := filepath.Join(tempDir, "readonly")
-				err := os.MkdirAll(roDir, 0755)
-				if err != nil {
-					t.Fatalf("Failed to create readonly directory: %v", err)
-				}
-				err = os.Chmod(roDir, 0444) // Read-only
-				if err != nil {
-					t.Fatalf("Failed to change directory permissions: %v", err)
-				}
-			},
-			expectError: true,
-		},
-		{
-			name:            "Save to file in nested directory",
-			entries:         []string{"nested.com"},
-			filePath:        filepath.Join(tempDir, "level1", "level2", "nested.txt"),
-			expectError:     false,
-			expectedContent: []string{"nested.com"},
-			setupFunc: func() {
-				nestedDir := filepath.Join(tempDir, "level1", "level2")
-				err := os.MkdirAll(nestedDir, 0755)
-				if err != nil {
-					t.Fatalf("Failed to create nested directory: %v", err)
-				}
-			},
-		},
-		{
-			name:            "Overwrite existing file",
-			entries:         []string{"new.com"},
-			filePath:        filepath.Join(tempDir, "overwrite.txt"),
-			expectError:     false,
-			expectedContent: []string{"new.com"},
-			setupFunc: func() {
-				existingPath := filepath.Join(tempDir, "overwrite.txt")
-				err := os.WriteFile(existingPath, []byte("old.com\n"), 0644)
-				if err != nil {
-					t.Fatalf("Failed to write to existing file: %v", err)
-				}
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if tt.setupFunc != nil {
-				tt.setupFunc()
-			}
-
-			saveToFile(logger, tt.filePath, tt.entries)
-
-			fileExists := false
-			if _, err := os.Stat(tt.filePath); err == nil {
-				fileExists = true
-			}
-
-			if !tt.expectError && len(tt.entries) > 0 && !fileExists {
-				t.Errorf("Expected file %s to exist but it doesn't", tt.filePath)
-				return
-			}
-
-			if tt.expectError {
-				return
-			}
-
-			if len(tt.entries) > 0 && !tt.expectError {
-				content, err := os.ReadFile(tt.filePath)
-				if err != nil {
-					t.Errorf("Failed to read file: %v", err)
-					return
-				}
-
-				lines := strings.Split(strings.TrimSpace(string(content)), "\n")
-
-				var nonEmptyLines []string
-				for _, line := range lines {
-					if strings.TrimSpace(line) != "" {
-						nonEmptyLines = append(nonEmptyLines, line)
-					}
-				}
-
-				expectedSorted := make([]string, len(tt.expectedContent))
-				copy(expectedSorted, tt.expectedContent)
-				sort.Strings(expectedSorted)
-
-				actualSorted := make([]string, len(nonEmptyLines))
-				copy(actualSorted, nonEmptyLines)
-				sort.Strings(actualSorted)
-				sort.Strings(actualSorted)
-
-				if len(expectedSorted) != len(actualSorted) {
-					t.Errorf("Expected %d lines, got %d", len(expectedSorted), len(actualSorted))
-					return
-				}
-
-				for i, expected := range expectedSorted {
-					if i < len(actualSorted) && actualSorted[i] != expected {
-						t.Errorf("Line %d: expected %q, got %q", i, expected, actualSorted[i])
-					}
-				}
-			}
-
-			if tt.setupFunc != nil {
-				roDir := filepath.Join(tempDir, "readonly")
-				if _, err := os.Stat(roDir); err == nil {
-					err := os.Chmod(roDir, 0755)
-					if err != nil {
-						t.Logf("Failed to restore directory permissions: %v", err)
-					}
-				}
-			}
-		})
-	}
-}
-
-func TestProcessSourceFile(t *testing.T) {
-	logger, _ := multilog.NewTestLogger(t)
-	tempDir := t.TempDir()
-
-	// Fake download summary and file
-	fileContent := "example.com\ninvalid_domain\n"
-	filePath := filepath.Join(tempDir, "test.txt")
-	err := os.WriteFile(filePath, []byte(fileContent), 0644)
-	if err != nil {
-		t.Fatalf("Failed to write to file: %v", err)
-	}
-
-	summary := c.DownloadSummary{
-		Name:     "test-source",
-		Filepath: filePath,
-		Types: []c.SourceType{
-			{
-				Name: "domain",
-				ListTypes: []c.ListType{
-					{Name: "blocklist", MustConsider: true},
-				},
-			},
-		},
-	}
-
-	processed := processSourceFile(context.Background(), logger, summary, tempDir)
-	if len(processed) == 0 {
-		t.Fatal("Expected at least one processed summary")
-	}
-	ps := processed[0]
-	if ps.Name != "test-source" {
-		t.Errorf("Expected summary name 'test-source', got %s", ps.Name)
-	}
-	if len(ps.ValidFiles) != 1 {
-		t.Errorf("Expected 1 valid file, got %d", len(ps.ValidFiles))
-	}
-	if len(ps.InvalidFiles) != 1 {
-		t.Errorf("Expected 1 invalid file, got %d", len(ps.InvalidFiles))
-	}
-}
-
-func TestCreateProcessedFile(t *testing.T) {
-	logger, _ := multilog.NewTestLogger(t)
-	entries := []string{"example.com", "test.org"}
-	filePath := "/tmp/test.txt"
-	name := "test-source"
-	sourceType := "domain"
-	listType := "blocklist"
-	groups := []string{"group1"}
-	categories := []string{"cat1"}
-
-	pf := createProcessedFile(
-		logger,
-		name,
-		filePath,
-		sourceType,
-		listType,
-		entries,
-		true,
-		true,
-		groups,
-		categories,
-		false, // skipGeneralConsolidation
-		false, // skipGroupsConsolidation
-		false, // skipCategoriesConsolidation
-	)
-	if pf.Name != name {
-		t.Errorf("Expected Name %s, got %s", name, pf.Name)
-	}
-	if pf.GenericSourceType != "domain" {
-		t.Errorf("Expected GenericSourceType 'domain', got %s", pf.GenericSourceType)
-	}
-	if pf.ListType != listType {
-		t.Errorf("Expected ListType %s, got %s", listType, pf.ListType)
-	}
-	if pf.NumberOfEntries != len(entries) {
-		t.Errorf("Expected NumberOfEntries %d, got %d", len(entries), pf.NumberOfEntries)
-	}
-	if pf.Valid != true {
-		t.Errorf("Expected Valid %v, got %v", true, pf.Valid)
-	}
-	if pf.MustConsider != true {
-		t.Errorf("Expected MustConsider %v, got %v", true, pf.MustConsider)
-	}
-}
 
 func TestExtractEntriesByType(t *testing.T) {
 	logger, _ := multilog.NewTestLogger(t)
@@ -703,15 +44,15 @@ func TestProcessAllSources(t *testing.T) {
 	processedDir := filepath.Join(tempDir, "processed")
 	summaryDir := filepath.Join(tempDir, "summary")
 
-	err := os.MkdirAll(downloadDir, 0755)
+	err := os.MkdirAll(downloadDir, 0o755)
 	if err != nil {
 		t.Fatalf("Failed to create download directory: %v", err)
 	}
-	err = os.MkdirAll(processedDir, 0755)
+	err = os.MkdirAll(processedDir, 0o755)
 	if err != nil {
 		t.Fatalf("Failed to create processed directory: %v", err)
 	}
-	err = os.MkdirAll(summaryDir, 0755)
+	err = os.MkdirAll(summaryDir, 0o755)
 	if err != nil {
 		t.Fatalf("Failed to create summary directory: %v", err)
 	}
@@ -768,12 +109,12 @@ func TestProcessAllSources(t *testing.T) {
 				err := os.WriteFile(
 					filepath.Join(downloadDir, "test1.txt"),
 					[]byte("example.com\ninvalid_domain\n"),
-					0644,
+					0o644,
 				)
 				if err != nil {
 					t.Fatalf("Failed to write test file: %v", err)
 				}
-				err = os.WriteFile(filepath.Join(downloadDir, "test2.txt"), []byte("google.com\nfacebook.com\n"), 0644)
+				err = os.WriteFile(filepath.Join(downloadDir, "test2.txt"), []byte("google.com\nfacebook.com\n"), 0o644)
 				if err != nil {
 					t.Fatalf("Failed to write test file: %v", err)
 				}
@@ -810,7 +151,7 @@ func TestProcessAllSources(t *testing.T) {
 				},
 			},
 			setupFunc: func() {
-				err := os.WriteFile(filepath.Join(downloadDir, "valid.txt"), []byte("test.com\n"), 0644)
+				err := os.WriteFile(filepath.Join(downloadDir, "valid.txt"), []byte("test.com\n"), 0o644)
 				if err != nil {
 					t.Fatalf("Failed to write test file: %v", err)
 				}
@@ -830,7 +171,7 @@ func TestProcessAllSources(t *testing.T) {
 			downloadSummaries: nil, // Will create invalid JSON manually
 			setupFunc: func() {
 				summaryFile := filepath.Join(summaryDir, constants.DefaultSummaryFiles["download"])
-				err := os.WriteFile(summaryFile, []byte("invalid json content"), 0644)
+				err := os.WriteFile(summaryFile, []byte("invalid json content"), 0o644)
 				if err != nil {
 					t.Fatalf("Failed to write summary file: %v", err)
 				}
@@ -854,7 +195,7 @@ func TestProcessAllSources(t *testing.T) {
 				},
 			},
 			setupFunc: func() {
-				err := os.WriteFile(filepath.Join(downloadDir, "cancelled.txt"), []byte("example.com\n"), 0644)
+				err := os.WriteFile(filepath.Join(downloadDir, "cancelled.txt"), []byte("example.com\n"), 0o644)
 				if err != nil {
 					t.Fatalf("Failed to write test file: %v", err)
 				}
@@ -895,7 +236,7 @@ func TestProcessAllSources(t *testing.T) {
 			if tt.downloadSummaries != nil {
 				summaryFile := filepath.Join(summaryDir, constants.DefaultSummaryFiles["download"])
 				summaryData, _ := json.Marshal(tt.downloadSummaries)
-				err := os.WriteFile(summaryFile, summaryData, 0644)
+				err := os.WriteFile(summaryFile, summaryData, 0o644)
 				if err != nil {
 					t.Fatalf("Failed to write summary file: %v", err)
 				}
@@ -909,10 +250,8 @@ func TestProcessAllSources(t *testing.T) {
 				ctx = cancelCtx
 			}
 
-			// Run the function
-			processAllSources(ctx, logger, processedDir)
+			processAllSources(ctx, logger, false)
 
-			// Verify results
 			if !tt.expectError {
 				// For tests that expect processed summaries, check if at least one summary was created
 				if tt.expectedProcessed > 0 {
@@ -948,7 +287,7 @@ func TestProcessAllSources(t *testing.T) {
 			if err != nil {
 				t.Logf("Failed to remove processed directory: %v", err)
 			}
-			err = os.MkdirAll(processedDir, 0755)
+			err = os.MkdirAll(processedDir, 0o755)
 			if err != nil {
 				t.Logf("Failed to create processed directory: %v", err)
 			}
@@ -1074,13 +413,7 @@ func TestExtractEntriesByTypeComprehensive(t *testing.T) {
 					len(tt.expectedValid), len(valid), valid, tt.expectedValid)
 			} else {
 				for _, expectedValid := range tt.expectedValid {
-					found := false
-					for _, v := range valid {
-						if v == expectedValid {
-							found = true
-							break
-						}
-					}
+					found := slices.Contains(valid, expectedValid)
 					if !found {
 						t.Errorf("Expected valid entry %s not found in %v", expectedValid, valid)
 					}
@@ -1093,13 +426,7 @@ func TestExtractEntriesByTypeComprehensive(t *testing.T) {
 					len(tt.expectedInvalid), len(invalid), invalid, tt.expectedInvalid)
 			} else {
 				for _, expectedInvalid := range tt.expectedInvalid {
-					found := false
-					for _, inv := range invalid {
-						if inv == expectedInvalid {
-							found = true
-							break
-						}
-					}
+					found := slices.Contains(invalid, expectedInvalid)
 					if !found {
 						t.Errorf("Expected invalid entry %s not found in %v", expectedInvalid, invalid)
 					}
@@ -1115,12 +442,16 @@ func generateLargeTestContent() string {
 
 	// Add valid domains
 	for i := 1; i <= 5; i++ {
-		content.WriteString("valid" + string(rune('0'+i)) + ".com\n")
+		content.WriteString("valid")
+		content.WriteString(string(rune('0' + i)))
+		content.WriteString(".com\n")
 	}
 
 	// Add invalid entries
 	for i := 1; i <= 5; i++ {
-		content.WriteString("invalid" + string(rune('0'+i)) + "\n")
+		content.WriteString("invalid")
+		content.WriteString(string(rune('0' + i)))
+		content.WriteString("\n")
 	}
 
 	// Add some comments
@@ -1130,216 +461,6 @@ func generateLargeTestContent() string {
 	return content.String()
 }
 
-func TestCreateProcessedFileWithChecksum(t *testing.T) {
-	logger, _ := multilog.NewTestLogger(t)
-
-	// Create a temporary file for checksum testing
-	tempDir := t.TempDir()
-	testFile := filepath.Join(tempDir, "test.txt")
-	testContent := "example.com\ntest.org\n"
-	err := os.WriteFile(testFile, []byte(testContent), 0644)
-	if err != nil {
-		t.Fatalf("Failed to write test file: %v", err)
-	}
-
-	// Save original config
-	originalChecksumEnabled := AppConfig.DNSToolkit.FilesChecksum.Enabled
-	originalChecksumAlgorithm := AppConfig.DNSToolkit.FilesChecksum.Algorithm
-	defer func() {
-		AppConfig.DNSToolkit.FilesChecksum.Enabled = originalChecksumEnabled
-		AppConfig.DNSToolkit.FilesChecksum.Algorithm = originalChecksumAlgorithm
-	}()
-
-	tests := []struct {
-		name              string
-		checksumAlgorithm string
-		checksumEnabled   bool
-		expectChecksum    bool
-	}{
-		{
-			name:              "With checksum enabled (MD5)",
-			checksumEnabled:   true,
-			checksumAlgorithm: "md5",
-			expectChecksum:    true,
-		},
-		{
-			name:              "With checksum enabled (SHA256)",
-			checksumEnabled:   true,
-			checksumAlgorithm: "sha256",
-			expectChecksum:    true,
-		},
-		{
-			name:              "With checksum disabled",
-			checksumEnabled:   false,
-			checksumAlgorithm: "md5",
-			expectChecksum:    false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Set config
-			AppConfig.DNSToolkit.FilesChecksum.Enabled = tt.checksumEnabled
-			AppConfig.DNSToolkit.FilesChecksum.Algorithm = tt.checksumAlgorithm
-
-			entries := []string{"example.com", "test.org"}
-			pf := createProcessedFile(
-				logger,
-				"test-source",
-				testFile,
-				"domain",
-				"blocklist",
-				entries,
-				true,
-				true,
-				[]string{"group1"},
-				[]string{"category1"},
-				false, // skipGeneralConsolidation
-				false, // skipGroupsConsolidation
-				false, // skipCategoriesConsolidation
-			)
-
-			if tt.expectChecksum {
-				if pf.Checksum == "" {
-					t.Error("Expected checksum to be calculated but got empty string")
-				}
-			} else {
-				if pf.Checksum != "" {
-					t.Errorf("Expected no checksum but got: %s", pf.Checksum)
-				}
-			}
-
-			// Verify other fields
-			assert.Equal(t, "test-source", pf.Name)
-			assert.Equal(t, "domain", pf.GenericSourceType)
-			assert.Equal(t, "domain", pf.ActualSourceType)
-			assert.Equal(t, "blocklist", pf.ListType)
-			assert.Equal(t, testFile, pf.Filepath)
-			assert.Equal(t, len(entries), pf.NumberOfEntries)
-			assert.True(t, pf.MustConsider)
-			assert.True(t, pf.Valid)
-			assert.Equal(t, []string{"group1"}, pf.Groups)
-			assert.Equal(t, []string{"category1"}, pf.Categories)
-		})
-	}
-}
-
-func TestGenerateFileNameEdgeCases(t *testing.T) {
-	logger, _ := multilog.NewTestLogger(t)
-
-	// Save original ListTypeMap
-	originalListTypeMap := constants.ListTypeMap
-	defer func() {
-		constants.ListTypeMap = originalListTypeMap
-	}()
-
-	// Set up test ListTypeMap
-	constants.ListTypeMap = map[string]string{
-		"blocklist": "bl",
-		"allowlist": "al",
-	}
-
-	tests := []struct {
-		name       string
-		sourceName string
-		sourceType string
-		listType   string
-		entryType  string
-		expectWarn bool
-	}{
-		{
-			name:       "Standard blocklist",
-			sourceName: "test-source",
-			sourceType: "domain",
-			listType:   "blocklist",
-			entryType:  "valid",
-			expectWarn: false,
-		},
-		{
-			name:       "Standard allowlist",
-			sourceName: "test-source",
-			sourceType: "domain",
-			listType:   "allowlist",
-			entryType:  "invalid",
-			expectWarn: false,
-		},
-		{
-			name:       "Unknown list type should warn",
-			sourceName: "test-source",
-			sourceType: "domain",
-			listType:   "unknown_list_type",
-			entryType:  "valid",
-			expectWarn: true,
-		},
-		{
-			name:       "Mixed case list type",
-			sourceName: "test-source",
-			sourceType: "domain",
-			listType:   "BlockList",
-			entryType:  "valid",
-			expectWarn: false, // Should work due to ToLower
-		},
-		{
-			name:       "Special characters in names",
-			sourceName: "test-source-with-special_chars",
-			sourceType: "domain",
-			listType:   "blocklist",
-			entryType:  "valid",
-			expectWarn: false,
-		},
-		{
-			name:       "Empty list type",
-			sourceName: "test-source",
-			sourceType: "domain",
-			listType:   "",
-			entryType:  "valid",
-			expectWarn: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			filename := generateFileName(logger, tt.sourceName, tt.sourceType, tt.listType, tt.entryType)
-
-			// Verify filename is not empty
-			if filename == "" {
-				t.Error("Generated filename should not be empty")
-			}
-
-			// Verify filename contains expected parts
-			if !strings.Contains(filename, tt.sourceName) {
-				t.Errorf("Filename should contain source name %s, got %s", tt.sourceName, filename)
-			}
-
-			if !strings.Contains(filename, tt.sourceType) {
-				t.Errorf("Filename should contain source type %s, got %s", tt.sourceType, filename)
-			}
-
-			if !strings.Contains(filename, tt.entryType) {
-				t.Errorf("Filename should contain entry type %s, got %s", tt.entryType, filename)
-			}
-
-			// Verify filename ends with .txt
-			if !strings.HasSuffix(filename, ".txt") {
-				t.Errorf("Filename should end with .txt, got %s", filename)
-			}
-
-			// Verify filename contains hash (should be 32 chars for MD5)
-			parts := strings.Split(filename, "_")
-			if len(parts) < 5 {
-				t.Errorf("Filename should have at least 5 parts separated by _, got %d parts", len(parts))
-			}
-
-			// The last part should be hash.txt
-			lastPart := parts[len(parts)-1]
-			hashPart := strings.TrimSuffix(lastPart, ".txt")
-			if len(hashPart) != 32 { // MD5 hash length
-				t.Errorf("Hash part should be 32 characters, got %d", len(hashPart))
-			}
-		})
-	}
-}
-
 func TestProcessAllSourcesEdgeCases(t *testing.T) {
 	logger, _ := multilog.NewTestLogger(t)
 
@@ -1347,11 +468,11 @@ func TestProcessAllSourcesEdgeCases(t *testing.T) {
 	summaryDir := filepath.Join(tempDir, "summary")
 	processedDir := filepath.Join(tempDir, "processed")
 
-	err := os.MkdirAll(summaryDir, 0755)
+	err := os.MkdirAll(summaryDir, 0o755)
 	if err != nil {
 		t.Fatalf("Failed to create summary directory: %v", err)
 	}
-	err = os.MkdirAll(processedDir, 0755)
+	err = os.MkdirAll(processedDir, 0o755)
 	if err != nil {
 		t.Fatalf("Failed to create processed directory: %v", err)
 	}
@@ -1373,7 +494,7 @@ func TestProcessAllSourcesEdgeCases(t *testing.T) {
 			setupFunc: func() {
 				summaryFile := filepath.Join(summaryDir, constants.DefaultSummaryFiles["download"])
 				summaryData, _ := json.Marshal([]c.DownloadSummary{})
-				err := os.WriteFile(summaryFile, summaryData, 0644)
+				err := os.WriteFile(summaryFile, summaryData, 0o644)
 				if err != nil {
 					t.Fatalf("Failed to write summary file: %v", err)
 				}
@@ -1384,7 +505,7 @@ func TestProcessAllSourcesEdgeCases(t *testing.T) {
 			setupFunc: func() {
 				summaryFile := filepath.Join(summaryDir, constants.DefaultSummaryFiles["download"])
 				summaryData, _ := json.Marshal(nil)
-				err := os.WriteFile(summaryFile, summaryData, 0644)
+				err := os.WriteFile(summaryFile, summaryData, 0o644)
 				if err != nil {
 					t.Fatalf("Failed to write summary file: %v", err)
 				}
@@ -1410,13 +531,13 @@ func TestProcessAllSourcesEdgeCases(t *testing.T) {
 				}
 				summaryFile := filepath.Join(summaryDir, constants.DefaultSummaryFiles["download"])
 				summaryData, _ := json.Marshal(downloadSummaries)
-				err := os.WriteFile(summaryFile, summaryData, 0644)
+				err := os.WriteFile(summaryFile, summaryData, 0o644)
 				if err != nil {
 					t.Fatalf("Failed to write summary file: %v", err)
 				}
 
 				// Create the file, but it won't be processed due to disabled source
-				err = os.WriteFile(filepath.Join(tempDir, "disabled.txt"), []byte("example.com\n"), 0644)
+				err = os.WriteFile(filepath.Join(tempDir, "disabled.txt"), []byte("example.com\n"), 0o644)
 				if err != nil {
 					t.Fatalf("Failed to write test file: %v", err)
 				}
@@ -1431,8 +552,7 @@ func TestProcessAllSourcesEdgeCases(t *testing.T) {
 			}
 
 			ctx := context.Background()
-			// This should not panic and should handle the edge cases gracefully
-			processAllSources(ctx, logger, processedDir)
+			processAllSources(ctx, logger, false)
 
 			// Cleanup for next test
 			err := os.RemoveAll(filepath.Join(summaryDir, constants.DefaultSummaryFiles["download"]))
@@ -1447,138 +567,25 @@ func TestProcessAllSourcesEdgeCases(t *testing.T) {
 	}
 }
 
-func TestMergeSummariesEdgeCases(t *testing.T) {
-	tests := []struct {
-		name            string
-		existingSummary *c.ProcessedSummary
-		newSummary      *c.ProcessedSummary
-		expectedName    string
-	}{
-		{
-			name: "Merge with same name should update timestamp",
-			existingSummary: &c.ProcessedSummary{
-				Name:                   "test-source",
-				Types:                  []c.SourceType{},
-				ValidFiles:             []c.ProcessedFile{},
-				InvalidFiles:           []c.ProcessedFile{},
-				LastProcessedTimestamp: "2023-01-01T00:00:00Z",
-			},
-			newSummary: &c.ProcessedSummary{
-				Name:                   "test-source",
-				Types:                  []c.SourceType{},
-				ValidFiles:             []c.ProcessedFile{},
-				InvalidFiles:           []c.ProcessedFile{},
-				LastProcessedTimestamp: "2023-01-02T00:00:00Z",
-			},
-			expectedName: "test-source",
-		},
-		{
-			name: "Merge with older timestamp should keep newer",
-			existingSummary: &c.ProcessedSummary{
-				Name:                   "test-source",
-				Types:                  []c.SourceType{},
-				ValidFiles:             []c.ProcessedFile{},
-				InvalidFiles:           []c.ProcessedFile{},
-				LastProcessedTimestamp: "2023-01-02T00:00:00Z",
-			},
-			newSummary: &c.ProcessedSummary{
-				Name:                   "test-source",
-				Types:                  []c.SourceType{},
-				ValidFiles:             []c.ProcessedFile{},
-				InvalidFiles:           []c.ProcessedFile{},
-				LastProcessedTimestamp: "2023-01-01T00:00:00Z",
-			},
-			expectedName: "test-source",
-		},
-	}
+func TestGetProcessMaxWorkers(t *testing.T) {
+	originalAppConfig := AppConfig
+	t.Cleanup(func() { AppConfig = originalAppConfig })
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			originalTimestamp := tt.existingSummary.LastProcessedTimestamp
-			mergeSummaries(tt.existingSummary, tt.newSummary)
+	defaultWorkers := runtime.GOMAXPROCS(0)
+	t.Run("nil config uses gomaxprocs", func(t *testing.T) {
+		AppConfig = nil
+		assert.Equal(t, max(defaultWorkers, 1), getProcessMaxWorkers())
+	})
 
-			assert.Equal(t, tt.expectedName, tt.existingSummary.Name)
+	t.Run("configured workers", func(t *testing.T) {
+		AppConfig = &cfg.AppConfig{}
+		AppConfig.DNSToolkit.MaxWorkers = 2
+		assert.Equal(t, 2, getProcessMaxWorkers())
+	})
 
-			// The timestamp should be the newer one
-			if tt.newSummary.LastProcessedTimestamp > originalTimestamp {
-				assert.Equal(t, tt.newSummary.LastProcessedTimestamp, tt.existingSummary.LastProcessedTimestamp)
-			} else {
-				assert.Equal(t, originalTimestamp, tt.existingSummary.LastProcessedTimestamp)
-			}
-		})
-	}
-}
-
-func TestCreateSummaryWithDisabledListTypes(t *testing.T) {
-	tests := []struct {
-		name        string
-		sourceTypes []c.SourceType
-		expectTypes int
-	}{
-		{
-			name: "Filter out all disabled list types",
-			sourceTypes: []c.SourceType{
-				{
-					Name: "domain",
-					ListTypes: []c.ListType{
-						{Name: "blocklist", Disabled: true},
-						{Name: "allowlist", Disabled: true},
-					},
-				},
-			},
-			expectTypes: 0, // Should be filtered out completely
-		},
-		{
-			name: "Keep enabled list types, filter disabled",
-			sourceTypes: []c.SourceType{
-				{
-					Name: "domain",
-					ListTypes: []c.ListType{
-						{Name: "blocklist", Disabled: false},
-						{Name: "allowlist", Disabled: true},
-					},
-				},
-			},
-			expectTypes: 1, // Should keep the source type with one enabled list type
-		},
-		{
-			name: "Mixed source types with different disabled states",
-			sourceTypes: []c.SourceType{
-				{
-					Name: "domain",
-					ListTypes: []c.ListType{
-						{Name: "blocklist", Disabled: true},
-					},
-				},
-				{
-					Name: "ipv4",
-					ListTypes: []c.ListType{
-						{Name: "blocklist", Disabled: false},
-					},
-				},
-			},
-			expectTypes: 1, // Should keep only ipv4 source type
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			summary := createSummary("test-source", tt.sourceTypes, []c.ProcessedFile{}, []c.ProcessedFile{})
-
-			assert.Equal(t, tt.expectTypes, len(summary.Types))
-			assert.Equal(t, "test-source", summary.Name)
-
-			// Verify that all returned types have at least one enabled list type
-			for _, sourceType := range summary.Types {
-				hasEnabledListType := false
-				for _, listType := range sourceType.ListTypes {
-					if !listType.Disabled {
-						hasEnabledListType = true
-						break
-					}
-				}
-				assert.True(t, hasEnabledListType, "Source type should have at least one enabled list type")
-			}
-		})
-	}
+	t.Run("non-positive configured workers fall back", func(t *testing.T) {
+		AppConfig = &cfg.AppConfig{}
+		AppConfig.DNSToolkit.MaxWorkers = 0
+		assert.Equal(t, max(defaultWorkers, 1), getProcessMaxWorkers())
+	})
 }

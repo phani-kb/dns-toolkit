@@ -21,7 +21,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	c "github.com/phani-kb/dns-toolkit/internal/common"
@@ -66,10 +65,6 @@ func NewStringSet(entries []string) StringSet {
 	return set
 }
 
-func NewStringSetWithCapacity(capacity int) StringSet {
-	return make(StringSet, capacity)
-}
-
 func (s StringSet) Size() int {
 	return len(s)
 }
@@ -77,11 +72,6 @@ func (s StringSet) Size() int {
 func (s StringSet) Contains(str string) bool {
 	_, found := s[str]
 	return found
-}
-
-func (s StringSet) MustConsider(str string) bool {
-	consider, found := s[str]
-	return found && consider
 }
 
 func (s StringSet) Get(str string) (bool, bool) {
@@ -104,24 +94,6 @@ func (s StringSet) AddWithConsider(str string, consider bool) bool {
 
 func (s StringSet) Remove(str string) {
 	delete(s, str)
-}
-
-// AddAll adds all entries to the set, optionally considering existing entries.
-// It returns the number of entries that were already in the set.
-func (s StringSet) AddAll(entries []string, consider bool) int {
-	alreadyExist := 0
-	for _, entry := range entries {
-		if !s.AddWithConsider(entry, consider) {
-			alreadyExist++
-		}
-	}
-	return alreadyExist
-}
-
-func (s StringSet) RemoveAll(entries []string) {
-	for _, entry := range entries {
-		s.Remove(entry)
-	}
 }
 
 func (s StringSet) ToSlice() []string {
@@ -328,21 +300,6 @@ func IsIPv6(line string) bool {
 	return ip != nil && ip.To4() == nil
 }
 
-// IsCIDR checks if a string is a valid CIDR notation address.
-//
-// Parameters:
-//   - line: The string to check
-//
-// Returns:
-//   - true if the string is a valid CIDR address, false otherwise
-func IsCIDR(line string) bool {
-	ipAddr, ipNet, err := net.ParseCIDR(line)
-	if err != nil {
-		return false
-	}
-	return ipAddr != nil && ipNet != nil
-}
-
 // GetTimestamp returns the current time formatted according to the application's standard timestamp format.
 //
 // Returns:
@@ -373,129 +330,27 @@ func CopyFile(logger *multilog.Logger, src, dst string) error {
 	return nil
 }
 
+// WriteArchiveFile writes the contents of src to destPath.
+func WriteArchiveFile(logger *multilog.Logger, destPath string, src io.Reader) error {
+	if err := os.MkdirAll(filepath.Dir(destPath), os.ModePerm); err != nil {
+		return err
+	}
+
+	outFile, err := os.Create(destPath)
+	if err != nil {
+		return err
+	}
+
+	if _, err := io.Copy(outFile, src); err != nil {
+		CloseFile(logger, outFile)
+		return err
+	}
+
+	return outFile.Close()
+}
+
 func StringInSlice(str string, slice []string) bool {
 	return NewStringSet(slice).Contains(str)
-}
-
-// FindOverlap finds the overlap between two files and returns the overlapping content.
-// It reads both files, ignores comments, and identifies common lines.
-//
-// Parameters:
-//   - logger: Logger for recording operations and errors
-//   - file1: Path to the first file
-//   - file2: Path to the second file
-//
-// Returns:
-//   - A slice of strings representing the overlapping content
-//   - The number of non-comment lines in file1
-//   - The number of non-comment lines in file2
-//
-// Optimized FindOverlap: uses bufio.Scanner and fast comment detection for performance
-func FindOverlap(logger *multilog.Logger, file1, file2 string) ([]string, int, int) {
-	set := make(map[string]struct{})
-	count1 := 0
-
-	f1, err := os.Open(file1)
-	if err != nil {
-		logger.Errorf("Reading file error: %v (file: %s)", err, file1)
-		return nil, 0, 0
-	}
-	defer CloseFile(logger, f1)
-
-	scanner1 := bufio.NewScanner(f1)
-	for scanner1.Scan() {
-		line := scanner1.Text()
-		if !isCommentFast(line) {
-			set[line] = struct{}{}
-			count1++
-		}
-	}
-	if scanErr := scanner1.Err(); scanErr != nil {
-		logger.Errorf("Reading file error: %v (file: %s)", scanErr, file1)
-		return nil, 0, 0
-	}
-
-	var overlap []string
-	count2 := 0
-	f2, err := os.Open(file2)
-	if err != nil {
-		logger.Errorf("Reading file error: %v (file: %s)", err, file2)
-		return nil, 0, 0
-	}
-	defer CloseFile(logger, f2)
-
-	scanner2 := bufio.NewScanner(f2)
-	for scanner2.Scan() {
-		line := scanner2.Text()
-		if !isCommentFast(line) {
-			if _, ok := set[line]; ok {
-				overlap = append(overlap, line)
-			}
-			count2++
-		}
-	}
-	if err := scanner2.Err(); err != nil {
-		logger.Errorf("Reading file error: %v (file: %s)", err, file2)
-		return nil, 0, 0
-	}
-
-	return overlap, count1, count2
-}
-
-// Precompute fast lookup tables for comment prefixes
-var (
-	singleCharCommentPrefixes map[byte]struct{}
-	twoCharCommentPrefixes    map[string]struct{}
-	longCommentPrefixes       []string
-	commentPrefixInit         sync.Once
-)
-
-func initCommentPrefixTables() {
-	singleCharCommentPrefixes = make(map[byte]struct{})
-	twoCharCommentPrefixes = make(map[string]struct{})
-	for _, prefix := range constants.CommentPrefixes {
-		if len(prefix) == 1 {
-			singleCharCommentPrefixes[prefix[0]] = struct{}{}
-		} else if len(prefix) == 2 {
-			twoCharCommentPrefixes[prefix] = struct{}{}
-		} else if len(prefix) > 2 {
-			longCommentPrefixes = append(longCommentPrefixes, prefix)
-		}
-	}
-}
-
-// isCommentFast checks for all comment prefixes in constants.CommentPrefixes after a fast path
-func isCommentFast(line string) bool {
-	commentPrefixInit.Do(initCommentPrefixTables)
-	// Fast path: skip leading spaces, check for empty or comment prefix
-	i := 0
-	for i < len(line) && (line[i] == ' ' || line[i] == '\t') {
-		i++
-	}
-	if i == len(line) {
-		return true // empty or all whitespace
-	}
-	ch := line[i:]
-	if len(ch) == 0 {
-		return true
-	}
-	// Single-char prefix
-	if _, ok := singleCharCommentPrefixes[ch[0]]; ok {
-		return true
-	}
-	// Two-char prefix
-	if len(ch) > 1 {
-		if _, ok := twoCharCommentPrefixes[ch[:2]]; ok {
-			return true
-		}
-	}
-	// Long prefix fallback
-	for _, prefix := range longCommentPrefixes {
-		if strings.HasPrefix(ch, prefix) {
-			return true
-		}
-	}
-	return false
 }
 
 // IsDomain checks if a string is a valid domain name.
@@ -516,7 +371,7 @@ func IsDomain(domain string) bool {
 		return false
 	}
 
-	if IsIP(domain) {
+	if looksLikeIPAddressCandidate(domain) && IsIP(domain) {
 		return false
 	}
 
@@ -533,7 +388,7 @@ func IsDomain(domain string) bool {
 		return false
 	}
 
-	if IsIP(asciiDomain) {
+	if looksLikeIPAddressCandidate(asciiDomain) && IsIP(asciiDomain) {
 		return false
 	}
 
@@ -554,6 +409,40 @@ func IsDomain(domain string) bool {
 	}
 
 	if !containsLetter(tld) && !strings.HasPrefix(strings.ToLower(tld), constants.PunycodePrefix) {
+		return false
+	}
+
+	return true
+}
+
+// looksLikeIPAddressCandidate does a character check before ParseIP.
+func looksLikeIPAddressCandidate(s string) bool {
+	if s == "" {
+		return false
+	}
+
+	hasColon := strings.Contains(s, ":") // IPv6
+	hasDot := strings.Contains(s, ".")   // IPv4
+	if !hasColon && !hasDot {
+		return false
+	}
+
+	if !hasColon {
+		for i := 0; i < len(s); i++ {
+			ch := s[i]
+			if (ch >= '0' && ch <= '9') || ch == '.' {
+				continue
+			}
+			return false
+		}
+		return true
+	}
+
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F') || ch == ':' || ch == '.' {
+			continue
+		}
 		return false
 	}
 
@@ -615,7 +504,7 @@ func PickRandomLines(filePath string, maxLines int) ([]string, error) {
 
 	r := rand.New(rand.NewSource(time.Now().UnixNano()))
 	selectedLines := make([]string, maxLines)
-	for i := 0; i < maxLines; i++ {
+	for i := range maxLines {
 		selectedLines[i] = filteredLines[r.Intn(len(filteredLines))]
 	}
 
@@ -633,21 +522,6 @@ func PickRandomLines(filePath string, maxLines int) ([]string, error) {
 //   - Number of duplicate entries found
 //   - An error object if reading fails, nil on success
 func ReadEntriesFromFile(logger *multilog.Logger, filepath string) ([]string, int, error) {
-	return ReadEntriesFromFileWithPool(logger, filepath, nil)
-}
-
-// ReadEntriesFromFileWithPool reads entries from a file using a string intern pool.
-//
-// Parameters:
-//   - logger: Logger for recording operations and errors
-//   - filepath: Path to the file to read
-//   - pool: Optional string intern pool for memory optimization (maybe nil)
-//
-// Returns:
-//   - A slice of strings containing the unique entries
-//   - Number of duplicate entries found
-//   - An error object if reading fails, nil on success
-func ReadEntriesFromFileWithPool(logger *multilog.Logger, filepath string, pool *DTEntryPool) ([]string, int, error) {
 	// Get file info for pre-allocation optimization
 	fileInfo, err := os.Stat(filepath)
 	if err != nil {
@@ -682,11 +556,6 @@ func ReadEntriesFromFileWithPool(logger *multilog.Logger, filepath string, pool 
 
 		if !IsComment(line) {
 			noCommentCount++
-
-			// Intern the string if a pool is provided
-			if pool != nil {
-				line = pool.Intern(line)
-			}
 
 			if !set.AddWithConsider(line, false) {
 				duplicateCount++
@@ -931,29 +800,51 @@ func GetArchiveExtension(uri string) string {
 }
 
 // ExtractArchive extracts the contents of an archive file (either .tar.gz or .zip) to the specified destination folder.
+// If targetFiles are provided, only matching files are extracted.
 //
 // Parameters:
 //   - archivePath: Path to the archive file
 //   - destFolder: Destination directory where the contents will be extracted
+//   - targetFiles: Optional list of specific files to extract from the archive
 //
 // Returns:
 //   - An error object if the extraction fails, nil on success
-func ExtractArchive(logger *multilog.Logger, archivePath, destFolder string) error {
+func ExtractArchive(logger *multilog.Logger, archivePath, destFolder string, targetFiles ...string) error {
 	for _, ext := range constants.ArchiveExtensions {
 		if strings.HasSuffix(archivePath, ext) {
 			switch ext {
 			case ".tar.gz":
-				return extractTarGz(logger, archivePath, destFolder)
+				return extractTarGz(logger, archivePath, destFolder, targetFiles...)
 			case ".zip":
-				return extractZip(logger, archivePath, destFolder)
+				return extractZip(logger, archivePath, destFolder, targetFiles...)
+			case ".gz":
+				return extractGz(logger, archivePath, destFolder, targetFiles...)
 			}
 		}
 	}
 	return fmt.Errorf("unsupported archive format: %s", archivePath)
 }
 
+func matchesTargetFiles(name string, targetFiles []string) bool {
+	if len(targetFiles) == 0 {
+		return true
+	}
+	cleanName := filepath.Clean(strings.TrimPrefix(name, "./"))
+	baseName := filepath.Base(cleanName)
+	for _, target := range targetFiles {
+		cleanTarget := filepath.Clean(strings.TrimPrefix(target, "./"))
+		if cleanName == cleanTarget || baseName == cleanTarget || baseName == filepath.Base(cleanTarget) {
+			return true
+		}
+		if strings.HasSuffix(cleanName, cleanTarget) || strings.HasSuffix(cleanName, "/"+cleanTarget) {
+			return true
+		}
+	}
+	return false
+}
+
 // extractTarGz extracts a .tar.gz archive to the specified destination folder.
-func extractTarGz(logger *multilog.Logger, archivePath, destFolder string) error {
+func extractTarGz(logger *multilog.Logger, archivePath, destFolder string, targetFiles ...string) error {
 	file, err := os.Open(archivePath)
 	if err != nil {
 		return err
@@ -987,15 +878,13 @@ func extractTarGz(logger *multilog.Logger, archivePath, destFolder string) error
 
 		// Determine the correct path for extraction
 		// Ensure the file path does not contain directory traversal elements
-		if strings.Contains(head.Name, "..") {
-			return fmt.Errorf("invalid file path in archive: %s (contains '..')", head.Name)
-		}
-		if err := validateArchiveFilePath(head.Name); err != nil {
-			return err
+		archiveName := filepath.Clean(filepath.FromSlash(head.Name))
+		if !filepath.IsLocal(archiveName) {
+			return fmt.Errorf("invalid file path in archive: %s", head.Name)
 		}
 
 		// First try the default path in the destination folder
-		filePath := filepath.Join(destFolder, head.Name)
+		filePath := filepath.Join(destFolder, archiveName)
 
 		if !isWithinDirectory(destFolder, filePath) {
 			return fmt.Errorf("invalid file path in archive: %s", head.Name)
@@ -1003,12 +892,26 @@ func extractTarGz(logger *multilog.Logger, archivePath, destFolder string) error
 
 		// Create the necessary directories
 		if head.Typeflag == tar.TypeDir {
-			if err := os.MkdirAll(filePath, os.ModePerm); err != nil {
-				return err
+			if len(targetFiles) == 0 {
+				filePath := filepath.Join(destFolder, head.Name)
+				if isWithinDirectory(destFolder, filePath) {
+					if err := os.MkdirAll(filePath, os.ModePerm); err != nil {
+						return err
+					}
+				}
 			}
 			continue
 		} else if head.Typeflag == tar.TypeReg {
-			// Ensure parent directory exists
+			if len(targetFiles) > 0 && !matchesTargetFiles(head.Name, targetFiles) {
+				continue
+			}
+
+			filePath := filepath.Join(destFolder, head.Name)
+
+			if !isWithinDirectory(destFolder, filePath) {
+				return fmt.Errorf("invalid file path in archive: %s", head.Name)
+			}
+
 			if err := os.MkdirAll(filepath.Dir(filePath), os.ModePerm); err != nil {
 				return err
 			}
@@ -1080,8 +983,77 @@ func extractTarGz(logger *multilog.Logger, archivePath, destFolder string) error
 	return nil
 }
 
+// extractGz extracts a .gz archive to the specified destination folder.
+func extractGz(logger *multilog.Logger, archivePath, destFolder string, targetFiles ...string) error {
+	logger.Infof("Extracting %s to %s", archivePath, destFolder)
+	file, err := os.Open(archivePath)
+	if err != nil {
+		return err
+	}
+	defer CloseFile(logger, file)
+
+	gzipReader, err := gzip.NewReader(file)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := gzipReader.Close(); err != nil {
+			logger.Errorf("Closing gzip reader error: %v", err)
+		}
+	}()
+
+	baseName := filepath.Base(archivePath)
+	baseName = strings.TrimSuffix(baseName, ".gz")
+
+	innerFileName := ""
+	if len(targetFiles) > 0 && targetFiles[0] != "" {
+		innerFileName = filepath.Base(targetFiles[0])
+	} else if gzipReader.Name != "" {
+		innerFileName = filepath.Base(gzipReader.Name)
+	} else {
+		innerFileName = baseName
+	}
+
+	if strings.Contains(innerFileName, "..") {
+		return fmt.Errorf(
+			"invalid archive file name: %s (contains '..')",
+			innerFileName,
+		)
+	}
+
+	if err := validateArchiveFilePath(innerFileName); err != nil {
+		return fmt.Errorf("invalid archive file name: %w", err)
+	}
+
+	filePath := filepath.Join(destFolder, innerFileName)
+
+	if !isWithinDirectory(destFolder, filePath) {
+		return fmt.Errorf("invalid file path in archive: %s", innerFileName)
+	}
+
+	if err := WriteArchiveFile(logger, filePath, gzipReader); err != nil {
+		return err
+	}
+
+	if !strings.Contains(baseName, "..") && validateArchiveFilePath(baseName) == nil {
+		subDirPath := filepath.Join(destFolder, baseName)
+		if isWithinDirectory(destFolder, subDirPath) {
+			if err := os.MkdirAll(subDirPath, os.ModePerm); err == nil {
+				subFilePath := filepath.Join(subDirPath, innerFileName)
+				if isWithinDirectory(destFolder, subFilePath) {
+					if err := CopyFile(logger, filePath, subFilePath); err != nil {
+						return err
+					}
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
 // extractZip extracts a .zip archive to the specified destination folder.
-func extractZip(logger *multilog.Logger, archivePath, destFolder string) error {
+func extractZip(logger *multilog.Logger, archivePath, destFolder string, targetFiles ...string) error {
 	r, err := zip.OpenReader(archivePath)
 	if err != nil {
 		return err
@@ -1092,8 +1064,31 @@ func extractZip(logger *multilog.Logger, archivePath, destFolder string) error {
 		}
 	}()
 
+	baseName := filepath.Base(archivePath)
+	baseName = strings.TrimSuffix(baseName, ".zip")
+
 	for _, f := range r.File {
-		if err := extractZipFile(logger, f, destFolder); err != nil {
+		if strings.Contains(f.Name, "..") {
+			return fmt.Errorf("invalid file path in archive: %s", f.Name)
+		}
+		if err := validateArchiveFilePath(f.Name); err != nil {
+			return fmt.Errorf("invalid file path in archive: %w", err)
+		}
+		if f.FileInfo().IsDir() {
+			if len(targetFiles) == 0 {
+				filePath := filepath.Join(destFolder, f.Name)
+				if isWithinDirectory(destFolder, filePath) {
+					if err := os.MkdirAll(filePath, os.ModePerm); err != nil {
+						return err
+					}
+				}
+			}
+			continue
+		}
+		if len(targetFiles) > 0 && !matchesTargetFiles(f.Name, targetFiles) {
+			continue
+		}
+		if err := extractZipFile(logger, f, destFolder, baseName); err != nil {
 			return err
 		}
 	}
@@ -1102,17 +1097,13 @@ func extractZip(logger *multilog.Logger, archivePath, destFolder string) error {
 }
 
 // extractZipFile extracts a single file from the zip archive
-func extractZipFile(logger *multilog.Logger, f *zip.File, destFolder string) error {
-	if err := validateArchiveFilePath(f.Name); err != nil {
-		return err
-	}
-
-	// Explicitly check for directory traversal elements in the file name
-	if strings.Contains(f.Name, "..") {
+func extractZipFile(logger *multilog.Logger, f *zip.File, destFolder, baseName string) error {
+	archiveName := filepath.Clean(filepath.FromSlash(f.Name))
+	if !filepath.IsLocal(archiveName) {
 		return fmt.Errorf("invalid file path in archive: %s", f.Name)
 	}
 
-	filePath := filepath.Join(destFolder, f.Name)
+	filePath := filepath.Join(destFolder, archiveName)
 
 	if !isWithinDirectory(destFolder, filePath) {
 		return fmt.Errorf("invalid file path in archive: %s", f.Name)
@@ -1138,15 +1129,40 @@ func extractZipFile(logger *multilog.Logger, f *zip.File, destFolder string) err
 	}
 	defer CloseBody(logger, rc)
 
-	_, err = io.Copy(outFile, rc)
-	return err
+	if _, err := io.Copy(outFile, rc); err != nil {
+		return err
+	}
+
+	// For files with no directory structure in the archive (just filenames),
+	// also create a copy in a subdirectory named after the archive base name
+	if !strings.Contains(f.Name, "/") && !strings.Contains(f.Name, "\\") && baseName != "" {
+		if !strings.Contains(baseName, "..") && validateArchiveFilePath(baseName) == nil {
+			subDirPath := filepath.Join(destFolder, baseName)
+			if isWithinDirectory(destFolder, subDirPath) {
+				if err := os.MkdirAll(subDirPath, os.ModePerm); err == nil {
+					subFilePath := filepath.Join(subDirPath, f.Name)
+					if isWithinDirectory(destFolder, subFilePath) {
+						if err := CopyFile(logger, filePath, subFilePath); err != nil {
+							return err
+						}
+					}
+				}
+			}
+		}
+	}
+
+	return nil
 }
 
 // copySourceToTargetInternal is the internal implementation for copying files
 func copySourceToTargetInternal(logger *multilog.Logger, target c.DownloadTarget, forceOverwrite bool) error {
 	sourceFilepath := filepath.Join(target.SourceFolder, target.SourceFile)
-	if _, err := os.Stat(sourceFilepath); os.IsNotExist(err) {
-		return fmt.Errorf("source file not found: %s", sourceFilepath)
+	if _, err := os.Stat(sourceFilepath); err != nil {
+		if os.IsNotExist(err) {
+			logger.Warnf("source file not found: %s, skipping", sourceFilepath)
+			return nil
+		}
+		return err
 	}
 	if _, err := os.Stat(target.TargetFolder); os.IsNotExist(err) {
 		if err := os.MkdirAll(target.TargetFolder, os.ModePerm); err != nil {
@@ -1208,37 +1224,34 @@ func IsSkipIP(_ *multilog.Logger, ip string) bool {
 	return false
 }
 
-func ShouldDownloadSource(logger *multilog.Logger, summaryFile string, sourceName string) bool {
-	should, _, _, _ := ShouldDownloadSourceInfo(logger, summaryFile, sourceName)
-	return should
+func parseDownloadTimestamp(ts string) (time.Time, error) {
+	var lastErr error
+	for _, layout := range constants.DownloadTimestampLayouts {
+		parsed, err := time.Parse(layout, ts)
+		if err == nil {
+			return parsed, nil
+		}
+		lastErr = err
+	}
+	return time.Time{}, lastErr
 }
 
-// ShouldDownloadSourceInfo checks if a fresh download should occur for the given source.
-// Returns:
-//
-//	shouldDownload - whether a fresh download should occur
-//	frequencyLabel - daily, weekly or monthly
-//	lastDownloadTime - zero time if not available
-//	remaining - duration until next allowed download (zero if shouldDownload == true)
-func ShouldDownloadSourceInfo(
+// ShouldDownloadFromSummary applies the frequency-window policy to an already
+// loaded download summary, without touching the filesystem. It is the shared
+// core of both the file-based and DB-based skip decisions.
+func ShouldDownloadFromSummary(
 	logger *multilog.Logger,
-	summaryFile string,
-	sourceName string,
+	summary c.DownloadSummary,
 ) (bool, string, time.Time, time.Duration) {
-	summary, err := GetLastSummary[c.DownloadSummary](logger, summaryFile, sourceName)
-	if err != nil {
-		return true, "", time.Time{}, 0
-	}
-
 	lastDownload := summary.LastDownloadTimestamp
 	if lastDownload == "" || lastDownload == "0001-01-01T00:00:00Z" {
 		return true, summary.Frequency, time.Time{}, 0
 	}
 
-	lastDownloadTime, err := time.Parse(constants.TimestampFormat, lastDownload)
+	lastDownloadTime, err := parseDownloadTimestamp(lastDownload)
 	if err != nil {
-		logger.Errorf("Parsing last download timestamp error: %v", err)
-		return false, summary.Frequency, time.Time{}, 0
+		logger.Warnf("Unrecognized last download timestamp %q (%v); downloading", lastDownload, err)
+		return true, summary.Frequency, time.Time{}, 0
 	}
 
 	now := time.Now()
@@ -1273,10 +1286,8 @@ func ShouldDownloadSourceInfo(
 	if elapsed >= threshold {
 		return true, summary.Frequency, lastDownloadTime, 0
 	}
-	remaining := threshold - elapsed
-	if remaining < 0 {
-		remaining = 0
-	}
+	remaining := max(threshold-elapsed, 0)
+
 	return false, summary.Frequency, lastDownloadTime, remaining
 }
 
@@ -1288,21 +1299,6 @@ func IsAlphanumericWithUnderscoresAndDashes(s string) bool {
 		return false
 	}
 	return match
-}
-
-// GetFileLastModifiedTime retrieves the last modified time of a file and formats it according to the
-// application's standard timestamp format.
-func GetFileLastModifiedTime(logger *multilog.Logger, filePath string) (string, error) {
-	fileInfo, err := os.Stat(filePath)
-	if err != nil {
-		logger.Errorf("Getting file info error: %v", err)
-		return "", err
-	}
-	return fileInfo.ModTime().Format(constants.TimestampFormat), nil
-}
-
-func LogMemStats(logger *multilog.Logger, prefix string) {
-	logger.Perff("%s", prefix)
 }
 
 // CapPreallocEntries limits the estimated entries to avoid excessive or insufficient allocation.
@@ -1417,6 +1413,7 @@ func ResolveDomainsToIPv4(logger *multilog.Logger, domains []string) ([]string, 
 		ips := resolveDomainIPv4(logger, domain)
 		if len(ips) == 0 {
 			failedDomains = append(failedDomains, domain)
+			logger.Debug("Failed to resolve domain", "domain", domain)
 		} else {
 			ipAddresses = append(ipAddresses, ips...)
 		}
@@ -1458,8 +1455,8 @@ func resolveDomainIPv4(logger *multilog.Logger, domain string) []string {
 //   - A slice of invalid entries (don't match the regex)
 func ExtractEntriesWithRegex(content string, regex *regexp.Regexp) ([]string, []string) {
 	var validEntries, invalidEntries []string
-	lines := strings.Split(content, "\n")
-	for _, line := range lines {
+	lines := strings.SplitSeq(content, "\n")
+	for line := range lines {
 		line = strings.TrimSpace(line)
 		if IsComment(line) {
 			continue
@@ -1476,20 +1473,27 @@ func ExtractEntriesWithRegex(content string, regex *regexp.Regexp) ([]string, []
 
 // ExtractDomains parses content line by line, using IsDomain
 func ExtractDomains(content string) ([]string, []string) {
+	seen := make(map[string]struct{})
 	var validEntries, invalidEntries []string
 	lines := strings.SplitSeq(content, "\n")
 	for line := range lines {
 		line = strings.TrimSpace(line)
-		if IsComment(line) {
+		if line == "" || IsComment(line) {
 			continue
 		}
+		if _, exists := seen[line]; exists {
+			continue
+		}
+		seen[line] = struct{}{}
 		if IsDomain(line) {
 			validEntries = append(validEntries, line)
-		} else if line != "" {
+		} else {
 			invalidEntries = append(invalidEntries, line)
 		}
 	}
-	return RemoveDuplicates(validEntries), RemoveDuplicates(invalidEntries)
+	SortCaseInsensitiveStrings(validEntries)
+	SortCaseInsensitiveStrings(invalidEntries)
+	return validEntries, invalidEntries
 }
 
 func GetFilesInDir(logger *multilog.Logger, dir string, patterns []string) ([]string, error) {
@@ -1524,4 +1528,9 @@ func GetFilesInDir(logger *multilog.Logger, dir string, patterns []string) ([]st
 		return nil, err
 	}
 	return files, nil
+}
+
+// NewTestLogger creates a simple logger for test mode without requiring a config file.
+func NewTestLogger() *multilog.Logger {
+	return multilog.NewLogger()
 }

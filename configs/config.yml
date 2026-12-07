@@ -8,15 +8,10 @@ dns_toolkit:
   folders:
     download: data/download
     processed: data/processed
-    consolidated: data/consolidated
     summary: data
-    top: data/top
-    consolidated_groups: data/consolidated_groups
-    consolidated_categories: data/consolidated_categories
     archive: data/archive
     output: data/output
     backup: data/backup
-    profiles: data/profiles
   source_files:
     - data/config/sources_domain_bl.json
     - data/config/sources_domain_al.json
@@ -30,7 +25,6 @@ dns_toolkit:
   files_checksum:
     enabled: true
     algorithm: 'md5' # md5, sha256
-  skip_unchanged_downloads: true
   skip_name_special_chars_check: true
   skip_cert_verification: true
   skip_cert_verification_hosts:
@@ -48,13 +42,11 @@ dns_toolkit:
         min_sources: 3
       - name: blocklist
         min_sources: 3
-    consolidated_files:
-      - name: allowlist
-        path: data/consolidated_allowlist.txt
-      - name: blocklist
-        path: data/consolidated_blocklist.txt
-  max_workers: 3
+  max_workers: 0
   max_retries: 3
+  download_rate_limit:
+    interval_ms: 1500
+    burst: 2
   source_filters:
     name:
       contains:
