@@ -254,7 +254,7 @@ var downloadCmd = &cobra.Command{
 	Use:   "download",
 	Short: "Download enabled sources",
 	Run: func(cmd *cobra.Command, args []string) {
-		ctx := context.Background()
+		ctx := runCtx
 
 		database := openDB(ctx)
 		defer database.CloseLogError(Logger)
@@ -337,7 +337,7 @@ var downloadCmd = &cobra.Command{
 				workerPool.Submit(func() {
 					if !strings.HasPrefix(strings.TrimSpace(source.URL), "file://") {
 						if defaultLimiter != nil {
-							if err := defaultLimiter.Wait(context.Background()); err != nil {
+							if err := defaultLimiter.Wait(ctx); err != nil {
 								Logger.Warnf("Rate limiter wait failed for source %s: %v", source.Name, err)
 							}
 						}

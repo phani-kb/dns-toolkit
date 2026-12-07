@@ -34,7 +34,7 @@ var consolidateAllCmd = &cobra.Command{
 	Short: "Consolidate all processed files",
 	Run: func(cmd *cobra.Command, args []string) {
 		Logger.Infof("Consolidating all processed entries...")
-		ctx := context.Background()
+		ctx := runCtx
 
 		database, consolidatedRepo, dbErr := openConsolidatedRepo(ctx, Logger, "general", forceConsolidate)
 		if dbErr != nil {

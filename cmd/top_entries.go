@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"context"
-
 	"github.com/phani-kb/dns-toolkit/internal/constants"
 	"github.com/phani-kb/dns-toolkit/internal/db"
 	"github.com/spf13/cobra"
@@ -17,7 +15,7 @@ var topEntriesCmd = &cobra.Command{
 	Use:   "top",
 	Short: "Find top entry(s) in each generic source type",
 	Run: func(cmd *cobra.Command, args []string) {
-		ctx := context.Background()
+		ctx := runCtx
 
 		if maxEntries < 1 {
 			Logger.Errorf("--max-entries must be at least 1, got %d", maxEntries)

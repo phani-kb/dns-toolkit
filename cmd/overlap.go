@@ -12,7 +12,7 @@ var overlapCmd = &cobra.Command{
 	Use:   "overlap",
 	Short: "Find overlap between sources",
 	Run: func(cmd *cobra.Command, args []string) {
-		ctx := context.Background()
+		ctx := runCtx
 
 		database := openDB(ctx)
 		defer database.CloseLogError(Logger)

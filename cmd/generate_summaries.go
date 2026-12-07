@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 
@@ -19,7 +18,7 @@ var generateSummariesCmd = &cobra.Command{
 		"and saves them to the output summaries directory for publishing " +
 		"to summaries branch.",
 	Run: func(cmd *cobra.Command, args []string) {
-		ctx := context.Background()
+		ctx := runCtx
 
 		if err := u.EnsureDirectoryExists(Logger, constants.OutputSummariesDir); err != nil {
 			Logger.Errorf("Failed to create output summaries directory: %v", err)

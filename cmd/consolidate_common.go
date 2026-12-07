@@ -9,7 +9,7 @@ import (
 
 func runScopedConsolidationCommand(consolidationType, scopeLabel, startMsg, doneMsg string) {
 	Logger.Infof("%s", startMsg)
-	ctx := context.Background()
+	ctx := runCtx
 
 	database, consolidatedRepo, dbErr := openConsolidatedRepo(ctx, Logger, consolidationType, forceConsolidate)
 	if dbErr != nil {

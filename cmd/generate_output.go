@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -109,7 +108,7 @@ var generateOutputCmd = &cobra.Command{
 		}
 
 		Logger.Info("Starting generate output command...")
-		ctx := context.Background()
+		ctx := runCtx
 
 		if err := u.EnsureDirectoryExists(Logger, constants.OutputDir); err != nil {
 			Logger.Errorf("Failed to create output directory: %v", err)

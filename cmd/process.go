@@ -32,7 +32,7 @@ var processCmd = &cobra.Command{
 			os.Exit(1)
 		}
 
-		ctx := context.Background()
+		ctx := runCtx
 		processAllSources(ctx, Logger, forceProcess)
 	},
 }

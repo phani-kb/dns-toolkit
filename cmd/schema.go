@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -142,7 +141,7 @@ A full re-download and reprocess will be needed after this.`,
 			os.Exit(1)
 		}
 
-		ctx := context.Background()
+		ctx := runCtx
 		dbPath := getDBPath()
 		database, err := db.Open(ctx, Logger, dbPath, true)
 		if err != nil {
