@@ -415,7 +415,7 @@ const (
 	DefaultHashAlgorithm          = "md5"
 	DefaultMaxRetries             = 3
 	DefaultRetryDelayInSeconds    = 10
-	DefaultClientTimeoutInSeconds = 30
+	DefaultClientTimeoutInSeconds = 300
 	DefaultMaxRedirects           = 20
 	EntryAverageCharLength        = 30
 	EntryMinCharLength            = 6

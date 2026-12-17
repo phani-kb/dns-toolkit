@@ -546,6 +546,8 @@
     {
       "name": "Sblam_Blocklist",
       "categories": "spam",
+      "disabled": true,
+      "notes": "Not available anymore. The URL returns 410.",
       "types": [
         {
           "name": "ipv4"
